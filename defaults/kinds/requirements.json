@@ -1,0 +1,38 @@
+{
+  "name": "requirements",
+  "paths": [
+    "**/requirements*.md"
+  ],
+  "gate": "on_request",
+  "assumptions_from": "Assumptions",
+  "request_from": "Request",
+  "pass_blocking": "Major",
+  "by_size": [
+    {
+      "max_lines": 40,
+      "perspectives": [
+        "intent",
+        "ears"
+      ],
+      "runs": 1
+    },
+    {
+      "max_lines": 300,
+      "perspectives": [
+        "intent",
+        "ears",
+        "whole-list"
+      ],
+      "runs": 2
+    },
+    {
+      "max_lines": null,
+      "perspectives": [
+        "intent",
+        "ears",
+        "whole-list"
+      ],
+      "runs": 3
+    }
+  ]
+}

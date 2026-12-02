@@ -1,0 +1,136 @@
+"""Writes the report and the chat line (spec.md, Formats and Command output).
+
+The report starts with any warnings, then the request the work was judged
+against (their words), then the state, the open findings, the changes, the
+cause proposals, the noted findings and the late finds. The report and the
+chat line mask every secret_patterns match.
+"""
+
+import re
+
+_MASK = '[masked]'
+
+
+def mask(text, patterns):
+    """Returns text with every match of the patterns replaced."""
+    for pattern in patterns or []:
+        try:
+            text = re.sub(pattern, _MASK, text)
+        except re.error:
+            continue
+    return text
+
+
+def _where(finding):
+    """Returns 'line N' for a finding."""
+    line = (finding.get('location') or {}).get('line')
+    return f'line {line}' if line is not None else 'no line'
+
+
+def _finding_line(finding):
+    """Returns one report line for a finding."""
+    if finding.get('quote'):
+        said = f'"{finding["quote"]}"'
+    else:
+        absence = finding.get('absence') or {}
+        said = f'missing: {absence.get("what", "")}'
+    return (f'* `{finding.get("id", "")}` {finding["severity"]} '
+            f'{finding["item"]}, {_where(finding)}: {said}. '
+            f'{finding.get("evidence", "")} (status {finding["status"]}'
+            f'{", found by " + str(finding["found_by"]) if finding.get("found_by") else ""}'
+            f'{", failed repairs " + str(finding["failed_repairs"]) if finding.get("failed_repairs") else ""})')
+
+
+def build(target, cycle, findings, extra, settings):
+    """Returns the report's text, masked.
+
+    Args:
+        target: The work's project-relative path.
+        cycle: The cycle (state, round, their_words, verdicts...).
+        findings: The list.
+        extra: {"warnings", "late", "notes", "proposals", "changes",
+            "dropped", "waiting_for"}: lists of lines or dicts.
+        settings: The cycle's settings (secret_patterns).
+    """
+    out = [f'# fresheyes: {target}', '']
+    for warning in extra.get('warnings', []):
+        out.append(f'**Warning:** {warning}')
+    if extra.get('warnings'):
+        out.append('')
+    words = cycle['their_words']
+    out.append('## The request (their words)')
+    out.append('')
+    if words.get('source') == 'none':
+        out.append('No request: no --request file and no request section. '
+                   'The intent items are not judged.')
+    else:
+        out.append(f'From {words["source"]}:')
+        out.append('')
+        out.extend('> ' + line for line in words.get('text', '').splitlines())
+    out += ['', f'## State: {cycle["state"]} (cycle {cycle["cycle"]}, '
+                f'round {cycle["round"]})', '']
+    if extra.get('waiting_for'):
+        out.append(f'Waiting for the person: {extra["waiting_for"]}. '
+                   'Step back and reconsider the approach; rule by typing '
+                   f'"fresheyes rule {target} <finding or cycle> <ruling>".')
+        out.append('')
+    blocking = [f for f in findings if f['status'] != 'noted']
+    out.append('## Findings that block')
+    out.append('')
+    if blocking:
+        out.extend(_finding_line(f) for f in blocking)
+    else:
+        out.append('None.')
+    for title, key in (('Changes', 'changes'), ('Cause proposals',
+                                                'proposals'),
+                       ('Notes', 'notes')):
+        lines = extra.get(key) or []
+        if lines:
+            out += ['', f'## {title}', '']
+            out.extend(f'* {line}' for line in lines)
+    noted = [f for f in findings if f['status'] == 'noted']
+    if noted:
+        out += ['', '## Noted (never block)', '']
+        out.extend(_finding_line(f) for f in noted)
+    late = extra.get('late') or []
+    if late:
+        out += ['', '## Late finds (one line each; never block, never '
+                    'carried)', '']
+        for find in late:
+            out.append(f'* `{find.get("id", "")}` {find["severity"]} '
+                       f'{find["item"]}, {_where(find)}: '
+                       f'{find.get("evidence", "")}')
+    verdicts = cycle.get('verdicts') or {}
+    if verdicts:
+        out += ['', '## Verdicts', '']
+        out.extend(f'* {item}: {verdict}' for item, verdict in
+                   sorted(verdicts.items()))
+    dropped = extra.get('dropped') or []
+    if dropped:
+        out += ['', f'## Dropped by code ({len(dropped)})', '']
+        out.extend(f'* {d.get("run", "")} {d.get("item")}: {d["why"]}'
+                   for d in dropped)
+    return mask('\n'.join(out) + '\n', settings.get('secret_patterns'))
+
+
+def chat_line(target, cycle, output, settings):
+    """Returns the one chat line: warnings first, then the request, the state
+    and what to do next; masked."""
+    parts = [f'WARNING: {warning}' for warning in output['warnings']]
+    words = cycle['their_words']
+    parts.append('request: ' + ('none (intent not judged)'
+                                if words.get('source') == 'none'
+                                else words['source']))
+    state = output['state']
+    parts.append(f'{target} {state} (cycle {output["cycle"]}, round '
+                 f'{output["round"]})')
+    if output.get('unmarked'):
+        parts.append(f'mark {len(output["unmarked"])} finding(s): '
+                     f'fresheyes decide {target} <id> fix|contest')
+    elif output.get('open'):
+        parts.append(f'{len(output["open"])} open')
+    if output.get('waiting_for'):
+        parts.append(f'waits for you ({output["waiting_for"]})')
+    parts.append(f'report {output["report"]}')
+    return mask('fresheyes: ' + ' · '.join(parts),
+                settings.get('secret_patterns'))

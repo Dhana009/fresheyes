@@ -70,10 +70,12 @@ class Job:
 
 @dataclasses.dataclass
 class Outcome:
-    """What one job ended with: an answer, or an error and its tries."""
+    """What one job ended with: an answer, or an error; its tries and the
+    tokens it used."""
     answer: Optional[dict]
     error: Optional[str]
     tries: int = 1
+    tokens: int = 0
 
 
 def base_command(value):
@@ -112,8 +114,12 @@ def make_run_folder(prefix='run-'):
 
 
 def remove_run_folder(folder):
-    """Removes a run folder, quietly."""
+    """Removes a run folder and its prompt file beside it, quietly."""
     shutil.rmtree(folder, ignore_errors=True)
+    try:
+        os.remove(folder + '.prompt.md')
+    except OSError:
+        pass
 
 
 def copy_text(run_folder, relative, text):
@@ -328,6 +334,7 @@ def run_one(job, settings, project_root):
     reply = parse(stdout)
     if reply is None:
         return Outcome(None, f'the reply is not JSON: {_excerpt(stdout)}')
+    tokens = _tokens(reply)
     answer = reply.get(_RESULT_KEY)
     if answer is None:
         return Outcome(None, 'no structured answer: '
@@ -336,18 +343,33 @@ def run_one(job, settings, project_root):
     if wrong:
         return Outcome(None, 'the answer is outside its schema: ' +
                        '; '.join(wrong[:5]))
-    return Outcome(answer, None)
+    return Outcome(answer, None, tokens=tokens)
+
+
+def _tokens(reply):
+    """Returns the tokens a reply says it used (input, output and cache)."""
+    usage = reply.get('usage') or {}
+    total = 0
+    for key in ('input_tokens', 'output_tokens', 'cache_creation_input_tokens',
+                'cache_read_input_tokens'):
+        value = usage.get(key)
+        if isinstance(value, int):
+            total += value
+    return total
 
 
 def run_with_retries(job, settings, project_root):
     """Runs a job, again up to retries times while it fails."""
     tries = 1 + max(0, int(settings.get('retries', 0)))
     outcome = Outcome(None, 'not run', 0)
+    used = 0
     for attempt in range(1, tries + 1):
         outcome = run_one(job, settings, project_root)
+        used += outcome.tokens
         outcome.tries = attempt
         if outcome.error is None:
             break
+    outcome.tokens = used
     return outcome
 
 

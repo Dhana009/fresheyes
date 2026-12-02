@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "results"
+  ],
+  "properties": {
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "finding",
+          "result",
+          "evidence"
+        ],
+        "properties": {
+          "finding": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "fixed",
+              "not_fixed"
+            ]
+          },
+          "evidence": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

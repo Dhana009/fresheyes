@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "results"
+  ],
+  "properties": {
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "finding",
+          "done",
+          "what"
+        ],
+        "properties": {
+          "finding": {
+            "type": "string"
+          },
+          "done": {
+            "type": "string",
+            "enum": [
+              "edited",
+              "not_edited"
+            ]
+          },
+          "what": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

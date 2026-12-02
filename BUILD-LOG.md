@@ -61,3 +61,31 @@ not seen, so safe mode held); with `TMPDIR` as `<tmp>`: `Settings file exceeds t
 
 **Could not do:** test that a value set in `/config` reaches a real session's hook (the test drives the hook with the
 variable Claude Code sets, as unfold's hook reads it).
+
+## Phase 2: round 1, discovery, check and merge, the list, incomplete
+
+**Built**
+* `defaults/kinds/requirements.json` (the spec's kind file as written), `defaults/perspectives/` (`_common.md`,
+  `intent.md`, `ears.md`, `whole-list.md`), `fresheyes/schemas/` (one per step answer).
+* `fresheyes/kinds.py` (kinds, perspectives, globs, size rows, severities), `request.py` (their words),
+  `cards.py` (cards, prompts, knowledge copies), `merge.py` (evidence checks in code, duplicates, ids),
+  `store.py` (one target's files), `report.py` (report and chat line, secrets masked), `controller.py`
+  (cycle start, round 1, incomplete, timeouts, output and exit codes), `cli.py` (`review`, `status`, `status --stats`).
+
+**Tests: 45 passed of 45** (16 new).
+
+**Settled (spec silent or wrong)**
+* Where a cycle's own state lives (Files lists no such file): `cycle-<n>/cycle.json` (state, round, the settings and
+  pass bar fixed for the cycle, counters).
+* No request (Card, `their_words`): the intent perspective's processes are not started, since they would judge
+  against nothing; its items are reported `not_judged`.
+* Ids of findings below `pass_blocking` (Merge, step 4 names ids only for blocking ones): `c<cycle>-r1-<perspective>-note-<n>`.
+* The chat line (Command output names it, the object has no key for it): the output carries it as `"line"`.
+* The discovery card (Card): the seven keys, plus `checklist` (each item's id and question) and `max_findings`.
+* The system prompt (The processes code starts: "the step's prompt or perspective file"): `_common.md`'s body then the
+  perspective's body, written beside the run folder (read by `claude` itself, not by the process's tools) and removed
+  with it.
+* A quote found in several places (Merge): the place nearest the line the reviewer gave; that line is stored.
+* An absence whose `after_line` is outside the work is dropped, like one whose words are empty.
+* A size row needing more than `max_runs` (spec: `check` refuses it): `review` refuses it too (exit 2) rather than start
+  a round over the limit.

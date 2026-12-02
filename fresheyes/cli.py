@@ -7,9 +7,11 @@ incomplete); 3 with the person (waiting_for_person, closed_unresolved);
 
 import argparse
 import json
+import os
 import sys
 
 from fresheyes import constants
+from fresheyes import controller
 from fresheyes import project
 from fresheyes import selfcheck
 from fresheyes import settings as settings_lib
@@ -26,6 +28,12 @@ def _parser():
     """Returns the command line's parser."""
     parser = _Parser(prog='fresheyes', add_help=False)
     commands = parser.add_subparsers(dest='command', required=True)
+    review = commands.add_parser('review', add_help=False)
+    review.add_argument('target')
+    review.add_argument('--request')
+    status = commands.add_parser('status', add_help=False)
+    status.add_argument('target', nargs='?')
+    status.add_argument('--stats', action='store_true')
     check = commands.add_parser('check', add_help=False)
     check.add_argument('--isolation', action='store_true')
     return parser
@@ -36,26 +44,43 @@ def _print(data):
     sys.stdout.write(json.dumps(data, ensure_ascii=False) + '\n')
 
 
-def _check(args, settings, project_root):
+def _review(args, project_root):
+    """fresheyes review <target> [--request FILE]."""
+    return controller.review(project_root, args.target, args.request)
+
+
+def _status(args, project_root):
+    """fresheyes status <target> | --stats."""
+    if args.stats:
+        return controller.stats(project_root), constants.EXIT_DONE
+    if not args.target:
+        raise ValueError('status needs a target or --stats')
+    return controller.status(project_root, args.target)
+
+
+def _check(args, project_root):
     """fresheyes check [--isolation]."""
+    settings = settings_lib.load(project_root)
     if args.isolation:
         result = selfcheck.run_check(settings, project_root)
-        _print({'check': 'isolation', **result})
-        return constants.EXIT_DONE if result['passed'] else constants.EXIT_ERROR
-    _print({'error': 'check of kinds is not built yet'})
-    return constants.EXIT_ERROR
+        return ({'check': 'isolation', **result},
+                constants.EXIT_DONE if result['passed']
+                else constants.EXIT_ERROR)
+    raise ValueError('check of kinds is not built yet')
 
 
-_COMMANDS = {'check': _check}
+_COMMANDS = {'review': _review, 'status': _status, 'check': _check}
 
 
-def main(argv):
+def main(argv, environ=None):
     """Runs one command; returns its exit code."""
+    environ = os.environ if environ is None else environ
     try:
         args = _parser().parse_args(argv)
-        project_root = project.root()
-        settings = settings_lib.load(project_root)
-        return _COMMANDS[args.command](args, settings, project_root)
+        project_root = project.root(environ)
+        data, code = _COMMANDS[args.command](args, project_root)
     except ValueError as error:
         _print({'error': str(error)})
         return constants.EXIT_ERROR
+    _print(data)
+    return code
