@@ -9,9 +9,8 @@ import unittest
 from unittest import mock
 
 import scenario
-from scenario import (clean, step, discovery, finding, fixer, fix_check,
-                      break_check, cause, mark_all, round_one_two_findings,
-                      FIXED, TARGET)
+from scenario import (clean, fixer, fix_check, break_check, cause, mark_all,
+                      round_one_two_findings, FIXED, TARGET)
 import support
 from fresheyes import constants
 from fresheyes import controller

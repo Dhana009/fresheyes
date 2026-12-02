@@ -5,11 +5,19 @@ come first and every value that may change lives there
 (defaults/settings.json). The layers, lowest first:
 
 1. the plugin's defaults/;
-2. the hub's values, only those the person set (userconfig.py);
-3. the user's ~/.claude/fresheyes/settings.json.
+2. each registered plugin's folder, in the order of plugins.json;
+3. the hub's values, only those the person set (userconfig.py);
+4. the user's ~/.claude/fresheyes/;
+5. the project's <project>/.claude/fresheyes/.
 
-Objects merge key by key and a later layer's lists replace. model_command is
-trusted: only the defaults and the user's own file may set it.
+Each layer folder may hold settings.json, kinds/<kind>.json and
+perspectives/<name>.md. The defaults, the hub and the user may set anything
+they hold: objects merge key by key and lists replace. Registered plugins and
+the project only add (G5): they may raise max_runs, add to secret_patterns,
+and through kinds.<kind> add to deny_paths, raise pass_blocking to Major and
+add perspectives or runs to size rows (kinds.py checks those); anything else
+they set is ignored and listed in settings['_layers']['ignored'] for the
+report. model_command is trusted: only the defaults and the user may set it.
 """
 
 import copy
@@ -20,6 +28,9 @@ from fresheyes import state
 from fresheyes import userconfig
 
 _DEFAULTS = os.path.join('defaults', constants.SETTINGS_NAME)
+FULL = 'full'
+ADD = 'add'
+LAYERS = '_layers'
 
 
 def plugin_root():
@@ -52,27 +63,89 @@ def merge(base, layer):
     return merged
 
 
-def user_layer():
-    """Returns the user's own settings.json ({} when missing or broken)."""
-    return state.read_json(os.path.join(state.user_dir(),
-                                        constants.SETTINGS_NAME), {})
+def registered():
+    """Returns plugins.json's layers: [{"plugin", "folder"}]."""
+    data = state.read_json(state.user_file(constants.PLUGINS_NAME), {})
+    layers = data.get('layers')
+    return [one for one in layers or [] if isinstance(one, dict) and
+            isinstance(one.get('folder'), str)]
+
+
+def folders(project_root):
+    """Returns the layer folders, lowest first: [{"source", "folder",
+    "power"}]; the hub has no folder."""
+    found = [{'source': 'defaults',
+              'folder': os.path.join(plugin_root(), 'defaults'),
+              'power': FULL}]
+    for one in registered():
+        found.append({'source': f'plugin {one.get("plugin", "?")}',
+                      'folder': one['folder'], 'power': ADD})
+    found.append({'source': 'user', 'folder': state.user_dir(),
+                  'power': FULL})
+    if project_root:
+        found.append({'source': 'project',
+                      'folder': os.path.join(project_root,
+                                             *constants.PROJECT_LAYER_DIR),
+                      'power': ADD})
+    return found
+
+
+def _add_only(merged, layer, source, ignored):
+    """Lays an add-only layer over merged; what it may not set is ignored.
+
+    Returns:
+        (merged, the layer's kinds overrides for kinds.py to check).
+    """
+    for key, value in layer.items():
+        if key == 'max_runs' and isinstance(value, int) and \
+                value >= merged['max_runs']:
+            merged['max_runs'] = value
+        elif key == 'secret_patterns' and isinstance(value, list):
+            merged['secret_patterns'] = merged['secret_patterns'] + [
+                one for one in value if one not in merged['secret_patterns']]
+        elif key == 'kinds' and isinstance(value, dict):
+            continue
+        else:
+            ignored.append(f'{source}: {key} (a {source.split()[0]} layer '
+                           'may only add to a review)')
+    kinds = layer.get('kinds')
+    return merged, kinds if isinstance(kinds, dict) else {}
 
 
 def load(project_root=None):
     """Returns the settings for one run.
 
     Args:
-        project_root: The project's root folder (read by the project layer).
+        project_root: The project's root folder (its layer is read).
 
     Returns:
-        A new dict: defaults, then the hub's layer, then the user's layer.
+        A new dict: the merged settings, plus settings['_layers']: the layer
+        folders, each layer's kinds overrides with its power, and what was
+        ignored.
     """
-    del project_root  # the project layer is phase 5's
     merged = defaults()
-    hub = userconfig.as_layer(userconfig.read())
-    hub.pop('model_command', None)
-    merged = merge(merged, hub)
-    merged = merge(merged, user_layer())
+    ignored = []
+    kind_layers = [{'source': 'defaults', 'power': FULL,
+                    'overrides': merged.get('kinds') or {}}]
+    layer_list = folders(project_root)
+    for layer in layer_list[1:]:
+        if layer['source'] == 'user':
+            hub = userconfig.as_layer(userconfig.read())
+            hub.pop('model_command', None)
+            merged = merge(merged, hub)
+        values = state.read_json(os.path.join(layer['folder'],
+                                              constants.SETTINGS_NAME), {})
+        if layer['power'] == FULL:
+            merged = merge(merged, values)
+            kind_layers.append({'source': layer['source'], 'power': FULL,
+                                'overrides': values.get('kinds') or {}})
+        else:
+            merged, kinds = _add_only(merged, values, layer['source'],
+                                      ignored)
+            kind_layers.append({'source': layer['source'], 'power': ADD,
+                                'overrides': kinds})
+    merged[LAYERS] = {'folders': layer_list, 'kinds': kind_layers,
+                      'ignored': ignored}
     return merged
 
 

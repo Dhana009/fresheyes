@@ -1,4 +1,4 @@
-"""Runs the front door: python3 -m fresheyes <command> (spec.md, The front door)."""
+"""Runs the front door: python3 -m fresheyes <command> (spec.md)."""
 
 import sys
 

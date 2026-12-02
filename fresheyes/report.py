@@ -34,11 +34,14 @@ def _finding_line(finding):
     else:
         absence = finding.get('absence') or {}
         said = f'missing: {absence.get("what", "")}'
+    extra = [f'status {finding["status"]}']
+    if finding.get('found_by'):
+        extra.append(f'found by {finding["found_by"]}')
+    if finding.get('failed_repairs'):
+        extra.append(f'failed repairs {finding["failed_repairs"]}')
     return (f'* `{finding.get("id", "")}` {finding["severity"]} '
             f'{finding["item"]}, {_where(finding)}: {said}. '
-            f'{finding.get("evidence", "")} (status {finding["status"]}'
-            f'{", found by " + str(finding["found_by"]) if finding.get("found_by") else ""}'
-            f'{", failed repairs " + str(finding["failed_repairs"]) if finding.get("failed_repairs") else ""})')
+            f'{finding.get("evidence", "")} ({", ".join(extra)})')
 
 
 def build(target, cycle, findings, extra, settings):
@@ -83,7 +86,9 @@ def build(target, cycle, findings, extra, settings):
         out.append('None.')
     for title, key in (('Changes', 'changes'), ('Cause proposals',
                                                 'proposals'),
-                       ('Notes', 'notes')):
+                       ('Notes', 'notes'),
+                       ('Settings ignored (a plugin or the project may only '
+                        'add to a review)', 'ignored')):
         lines = extra.get(key) or []
         if lines:
             out += ['', f'## {title}', '']

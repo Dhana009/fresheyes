@@ -10,9 +10,11 @@ import json
 import os
 import sys
 
+from fresheyes import check
 from fresheyes import constants
 from fresheyes import controller
 from fresheyes import project
+from fresheyes import register
 from fresheyes import selfcheck
 from fresheyes import settings as settings_lib
 
@@ -39,8 +41,10 @@ def _parser():
     status = commands.add_parser('status', add_help=False)
     status.add_argument('target', nargs='?')
     status.add_argument('--stats', action='store_true')
-    check = commands.add_parser('check', add_help=False)
-    check.add_argument('--isolation', action='store_true')
+    checking = commands.add_parser('check', add_help=False)
+    checking.add_argument('--isolation', action='store_true')
+    registering = commands.add_parser('register', add_help=False)
+    registering.add_argument('folder')
     return parser
 
 
@@ -77,11 +81,19 @@ def _check(args, project_root):
         return ({'check': 'isolation', **result},
                 constants.EXIT_DONE if result['passed']
                 else constants.EXIT_ERROR)
-    raise ValueError('check of kinds is not built yet')
+    result = check.run(settings, project_root)
+    return result, (constants.EXIT_DONE if result['ok']
+                    else constants.EXIT_ERROR)
+
+
+def _register(args, project_root):
+    """fresheyes register <folder>."""
+    del project_root  # a layer is the user's, for every project
+    return register.register(args.folder), constants.EXIT_DONE
 
 
 _COMMANDS = {'review': _review, 'decide': _decide, 'status': _status,
-             'check': _check}
+             'check': _check, 'register': _register}
 
 
 def main(argv, environ=None):

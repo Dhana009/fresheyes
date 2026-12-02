@@ -114,52 +114,127 @@ def read_perspective(path):
 
 
 def layer_folders(settings):
-    """Returns the folders that may hold kinds/ and perspectives/, lowest
-    first (the plugin's defaults; phase 5 adds the other layers)."""
-    del settings
-    return [defaults_dir()]
+    """Returns the layer folders, lowest first: [{"source", "folder",
+    "power"}] (settings.load())."""
+    layers = (settings.get(settings_lib.LAYERS) or {}).get('folders')
+    return layers or [{'source': 'defaults', 'folder': defaults_dir(),
+                       'power': settings_lib.FULL}]
 
 
-def perspectives(settings):
-    """Returns every perspective by name (later layers replace)."""
+def _files(folder, sub, suffix):
+    """Returns the sorted files of one layer's sub-folder with a suffix."""
+    root = os.path.join(folder, sub)
+    if not os.path.isdir(root):
+        return []
+    return [os.path.join(root, name) for name in sorted(os.listdir(root))
+            if name.endswith(suffix)]
+
+
+def _layered(settings, sub, suffix, read, ignored):
+    """Returns {name: item} over every layer: a full layer replaces a name;
+    an add-only layer may only add new names."""
     found = {}
-    for folder in layer_folders(settings):
-        root = os.path.join(folder, 'perspectives')
-        if not os.path.isdir(root):
-            continue
-        for name in sorted(os.listdir(root)):
-            if name.endswith('.md'):
-                one = read_perspective(os.path.join(root, name))
-                found[os.path.splitext(name)[0]] = one
+    for layer in layer_folders(settings):
+        for path in _files(layer['folder'], sub, suffix):
+            item = read(path)
+            name = (item.get('name') if isinstance(item, dict) else None) \
+                or os.path.splitext(os.path.basename(path))[0]
+            if name in found and layer['power'] != settings_lib.FULL:
+                base = os.path.basename(path)
+                ignored.append(f'{layer["source"]}: {sub}/{base} (it may add '
+                               f'new names, not replace {name})')
+                continue
+            found[name] = item
     return found
 
 
-def kinds(settings):
-    """Returns every kind by name, with kinds.<kind>.<key> settings laid over.
+def perspectives(settings, ignored=None):
+    """Returns every perspective by name over the layers."""
+    return _layered(settings, 'perspectives', '.md', read_perspective,
+                    [] if ignored is None else ignored)
+
+
+def _read_kind(path):
+    """Returns one kind file.
+
+    Raises:
+        KindError: it is unreadable or not a JSON object.
+    """
+    try:
+        with open(path, encoding='utf-8') as handle:
+            kind = json.load(handle)
+    except (OSError, ValueError) as error:
+        raise KindError(f'kind unreadable: {path}: {error}') from error
+    if not isinstance(kind, dict):
+        raise KindError(f'kind is not an object: {path}')
+    return kind
+
+
+def _rows_add(old_rows, new_rows):
+    """Returns whether new size rows only add: the same rows (by max_lines),
+    each with every old perspective and at least the old runs."""
+    if not isinstance(new_rows, list) or len(new_rows) != len(old_rows):
+        return False
+    for old, new in zip(old_rows, new_rows):
+        if not isinstance(new, dict) or new.get('max_lines') != \
+                old.get('max_lines'):
+            return False
+        if not set(old.get('perspectives', [])) <= set(
+                new.get('perspectives', [])):
+            return False
+        if int(new.get('runs', 0)) < int(old.get('runs', 1)):
+            return False
+    return True
+
+
+def _add_to_kind(kind, overrides, source, ignored):
+    """Lays an add-only layer's overrides on one kind."""
+    kind = dict(kind)
+    for key, value in overrides.items():
+        if key == 'deny_paths' and isinstance(value, list):
+            kind['deny_paths'] = list(kind.get('deny_paths', [])) + [
+                one for one in value if one not in kind.get('deny_paths', [])]
+        elif key == 'pass_blocking' and value == 'Major':
+            kind['pass_blocking'] = 'Major'
+        elif key == 'by_size' and _rows_add(kind.get('by_size', []), value):
+            kind['by_size'] = value
+        else:
+            ignored.append(f'{source}: kinds.{kind.get("name")}.{key} (it '
+                           'may only add to a review)')
+    return kind
+
+
+def kinds(settings, ignored=None):
+    """Returns every kind by name, with each layer's kinds.<kind>.<key>
+    settings laid over (an add-only layer only adds).
 
     Raises:
         KindError: a kind file is not a JSON object.
     """
-    found = {}
-    for folder in layer_folders(settings):
-        root = os.path.join(folder, 'kinds')
-        if not os.path.isdir(root):
-            continue
-        for name in sorted(os.listdir(root)):
-            if not name.endswith('.json'):
+    ignored = [] if ignored is None else ignored
+    found = _layered(settings, 'kinds', '.json', _read_kind, ignored)
+    layers = (settings.get(settings_lib.LAYERS) or {}).get('kinds')
+    if layers is None:
+        layers = [{'source': 'settings', 'power': settings_lib.FULL,
+                   'overrides': settings.get('kinds') or {}}]
+    for layer in layers:
+        for name, overrides in layer['overrides'].items():
+            if name not in found or not isinstance(overrides, dict):
                 continue
-            path = os.path.join(root, name)
-            try:
-                with open(path, encoding='utf-8') as handle:
-                    kind = json.load(handle)
-            except (OSError, ValueError) as error:
-                raise KindError(f'kind unreadable: {path}: {error}') from error
-            if not isinstance(kind, dict):
-                raise KindError(f'kind is not an object: {path}')
-            found[kind.get('name') or os.path.splitext(name)[0]] = kind
-    for name, overrides in (settings.get('kinds') or {}).items():
-        if name in found and isinstance(overrides, dict):
-            found[name] = dict(found[name], **overrides)
+            if layer['power'] == settings_lib.FULL:
+                found[name] = dict(found[name], **overrides)
+            else:
+                found[name] = _add_to_kind(found[name], overrides,
+                                           layer['source'], ignored)
+    return found
+
+
+def ignored_settings(settings):
+    """Returns every setting and file a layer set but may not: the settings
+    layers' and the kinds' and perspectives'."""
+    found = list((settings.get(settings_lib.LAYERS) or {}).get('ignored', []))
+    kinds(settings, found)
+    perspectives(settings, found)
     return found
 
 

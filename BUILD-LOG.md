@@ -155,3 +155,54 @@ variable Claude Code sets, as unfold's hook reads it).
 * The write lock matches Bash text naming `.fresheyes`, or `.claude/fresheyes` after `~`, `$HOME`, `${HOME}` or the
   home folder's path; a project-relative `.claude/fresheyes/` is allowed.
 * `decide` queues its target whatever `auto_review` says; the background hook reviews only when `auto_review` is on.
+
+## Phase 5: settings layers, registered plugins, check, the knowledge copy, change size after a pass, the hub
+
+**Built**
+* `fresheyes/settings.py`: the five layers (defaults, registered plugins, the hub, the user, the project); plugins and
+  the project only add. `fresheyes/kinds.py`: kind and perspective files per layer (full layers replace a name,
+  add-only layers may only add names) and each layer's `kinds.<kind>` overrides checked (only `deny_paths` added,
+  `pass_blocking` raised to `Major`, size rows with more perspectives or runs); everything ignored is listed in the
+  report under "Settings ignored".
+* `fresheyes/register.py` (`register <folder>`, `plugins.json`), `fresheyes/check.py` (`check`: ids, intent in
+  every row, rows within `max_runs`, unknown perspectives, missing knowledge pages, project files two kinds match),
+  `deny_paths` refusing a target, the effort cap checked when a cycle starts.
+* `fresheyes/notices.py`: one line in `notices.jsonl` per move into `waiting_for_person` and per pass with warnings,
+  from `review` (either path) and from rulings.
+* `hooks/hub.ts` (with `types/mods-hub.d.ts`, `tsconfig.json`, `"modules": ["./hub.ts"]` in `hooks/hooks.json`): pastes
+  plugboard's `hub-client` region (plugboard d7b7f19, its two copyright lines kept), `hubHello` from `session.start`,
+  `hubNotify` (level `warning`) for each new notice when a turn completes.
+* `commands/fresheyes.md` and `skills/fresheyes/SKILL.md` (Files), so a person can run it as `/fresheyes`.
+* The size of a change after a pass (built in phase 2's cycle start, tested here): a cycle after a pass is sized and
+  judged on the changed lines only; other findings are late finds.
+
+**Tests: 100 passed of 100** (17 new). Also: `claude plugin validate .` passes (one warning: no icon); `hooks/hub.ts`
+type-checks with `tsc` 5.9.3 (strict, `noUncheckedIndexedAccess`) against this build's `claude-code.d.ts`;
+pylint (unused, undefined and shadowed names, unused arguments, 80-column lines) reports nothing.
+
+**Settled (spec silent or wrong)**
+* Which event reads `notices.jsonl` (On the hub: "phase 5 fixes which event"): `turn.complete`. The author's own
+  `review` runs inside a turn, and the automatic review's wake starts a turn, so one event covers both paths; each notice
+  is sent once (by id), only those written since the module started.
+* "Add perspectives to a kind's size rows, raise a row's runs" (Settings): an add-only layer gives the whole
+  `by_size` list; it is accepted only with the same rows (by `max_lines`), each keeping every perspective and at least
+  its runs.
+* "The tests pass with plugboard installed and without it" (phase 5): the Python suite never touches plugboard; the hub
+  module's every hub call goes through the vendored fallbacks (a toast without the hub). `claude plugin test` runs a
+  module without file access, so the notice path is covered by the type-check and the Python tests of
+  `notices.jsonl`.
+* The cases (Files: `cases/`): they ship where the lead put them, `knowledge/reviewing-work/` (the two case pages) and
+  `knowledge/references/study-notes/`, because design.md links those paths and the design documents are not mine to
+  change. The knowledge test fails on a personal path or name, an excerpt without a licence row, or a stub that holds
+  more than a short quote (400 characters) or lacks its "Not copied" line.
+* A plugin's name in `plugins.json`: the parent folder's name when the registered folder is called `fresheyes`, else the
+  folder's own name; a folder is registered once.
+* An effort above `high` in any step is refused when a cycle starts (exit 2), before any process runs.
+
+## Could not do / left for the lead
+
+* Google's own pylintrc was not run (only the pylint checks listed above); the code follows the Google Python Style
+  Guide by hand (docstrings with Args/Returns/Raises, 80 columns, 4-space indents as in truescribe).
+* No live test with plugboard installed (plan step 7 is the lead's): the hub module is type-checked, not loaded in a
+  session.
+* No live end-to-end review with the real `claude -p` beyond the phase-1 self-check (plan step 7).

@@ -22,7 +22,7 @@ _FILE_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 _SKIP = ('.git', '.fresheyes', 'node_modules', '__pycache__', '.venv')
 
 
-def reviewable(project_root, target, settings):
+def reviewable(target, settings):
     """Returns whether a target is of a known kind with gate on_request."""
     try:
         _, kind = kinds.kind_for(target, settings)
@@ -80,7 +80,7 @@ def main(raw, environ):
         else:
             names = []
         for name in names:
-            if name and reviewable(project_root, name, settings):
+            if name and reviewable(name, settings):
                 queue.add(project_root, name, 'write')
     except (OSError, ValueError) as error:
         sys.stderr.write(f'fresheyes: queue: {error}\n')

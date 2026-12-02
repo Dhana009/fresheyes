@@ -20,11 +20,13 @@ from fresheyes import context as context_lib
 from fresheyes import discovery
 from fresheyes import fixing
 from fresheyes import kinds
+from fresheyes import notices
 from fresheyes import project
 from fresheyes import queue
 from fresheyes import report
 from fresheyes import request as request_lib
 from fresheyes import rewrite
+from fresheyes import run as run_lib
 from fresheyes import selfcheck
 from fresheyes import settings as settings_lib
 from fresheyes import state
@@ -76,6 +78,9 @@ def review(project_root, target, request_file=None, from_hook=False,
         kind_name, kind = kinds.kind_for(name, settings_now)
     except ValueError as error:
         raise ReviewError(str(error)) from error
+    if kinds.matches(name, kind.get('deny_paths') or []):
+        raise ReviewError(f'{name} matches deny_paths of kind {kind_name}: '
+                          'it is never copied for a reviewer')
     store = store_lib.Store(project_root, name)
     work = store.read_work()
     if work is None:
@@ -97,16 +102,40 @@ def review(project_root, target, request_file=None, from_hook=False,
         context.request = (request_abs, request_name)
         cycle = store.latest()
         cycle = check_timeout(store, cycle)
+        before = _where(cycle)
         if cycle is None or cycle['state'] in ENDED:
             if cycle is not None and _unchanged(store, cycle, work):
                 return output(context, cycle)
             cycle = start_cycle(context, settings_now, kind_name, kind,
                                 request_abs, request_name)
-        return advance(context, cycle)
+        result = advance(context, cycle)
+        _notify_move(store, before, result[0])
+        return result
     except (ValueError, OSError) as error:
         raise ReviewError(str(error)) from error
     finally:
         state.free_lock(lock)
+
+
+def _where(cycle):
+    """Returns (cycle number, state) of a cycle, or None."""
+    return None if cycle is None else (cycle['cycle'], cycle['state'])
+
+
+def _notify_move(store, before, out):
+    """Appends a notice for a move into waiting_for_person or into a pass
+    with warnings (notices.py)."""
+    after = (out['cycle'], out['state'])
+    if after == before:
+        return
+    if out['state'] == WAITING:
+        notices.add(store.project_root, store.target,
+                    f'fresheyes: {store.target} waits for you',
+                    f'{out["waiting_for"]}: fresheyes status {store.target}')
+    elif out['state'] == PASSED and out['warnings']:
+        notices.add(store.project_root, store.target,
+                    f'fresheyes: {store.target} passed with a warning',
+                    '; '.join(out['warnings']))
 
 
 def _unchanged(store, cycle, work):
@@ -170,6 +199,9 @@ def start_cycle(context, settings, kind_name, kind, request_abs,
                                       previous.get('last_round', 1)) or ''
         changed = sorted(changed_lines(passed_copy, context.work))
         size = len(changed)
+    for name in constants.STEPS:
+        run_lib.check_effort(settings_lib.step(settings, name).get(
+            'effort', 'medium'))
     row = kinds.size_row(kind, size)
     every = kinds.perspectives(settings)
     names = list(row['perspectives'])
@@ -190,7 +222,8 @@ def start_cycle(context, settings, kind_name, kind, request_abs,
     cycle = {
         'cycle': number, 'target': store.target, 'kind': kind_name,
         'kind_def': kind, 'state': FINDING, 'round': 1, 'last_round': 1,
-        'settings': settings, 'settings_hash': context_lib.settings_hash(settings),
+        'settings': settings,
+        'settings_hash': context_lib.settings_hash(settings),
         'pass_bar': {'blocking': kind.get('pass_blocking', 'Major'),
                      'items': items, 'severities': kinds.severities(kind)},
         'perspectives': names, 'runs': runs, 'size': size,
@@ -201,6 +234,7 @@ def start_cycle(context, settings, kind_name, kind, request_abs,
         'more_room': 0, 'reached_checking': False, 'late': [],
         'started_at': state.now(), 'ended_by': None, 'verdicts': {},
         'cap_reset': False, 'left_hash': None, 'proposal_count': 0,
+        'ignored': kinds.ignored_settings(settings),
     }
     store.write_file(number, 'request.md', words.get('text') or
                      '(no request)\n')
@@ -262,6 +296,7 @@ def output(context, cycle):
                  f'({p["evidence"]})' for p in store.read(
                      cycle['cycle'], store_lib.PROPOSALS)],
              'changes': context.changes, 'dropped': context.dropped,
+             'ignored': cycle.get('ignored', []),
              'waiting_for': data['waiting_for']}
     text = report.build(store.target, cycle, findings, extra,
                         cycle['settings'])
@@ -467,6 +502,7 @@ def rule(project_root, target, on, ruling, text=None, session=None):
         if cycle is None:
             raise ReviewError(f'{name} has no cycle')
         findings = store.read_list(cycle['cycle'])
+        before = _where(cycle)
         problem = states.apply_ruling(cycle, findings, on, ruling,
                                       cycle['settings']['incomplete_limit'])
         if problem:
@@ -478,7 +514,9 @@ def rule(project_root, target, on, ruling, text=None, session=None):
         store.write_cycle(cycle)
         if cycle['state'] in ENDED:
             context_lib.record(store, cycle, {}, ended_by=cycle['ended_by'])
-        return output(context_lib.Context(store, store.read_work() or ''),
-                      cycle)
+        result = output(context_lib.Context(store, store.read_work() or ''),
+                        cycle)
+        _notify_move(store, before, result[0])
+        return result
     finally:
         state.free_lock(lock)
