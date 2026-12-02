@@ -96,7 +96,8 @@ def run(context, cycle, findings, cause_step=None):
                                          store.target)
     if changed or shown:
         jobs.append(_break_job(context, cycle, text))
-    outcomes = context_lib.run_jobs(context, jobs, settings)
+    outcomes = context_lib.run_jobs(context, jobs, settings, cycle=cycle,
+                                    phase=states.CHECKING)
     if outcomes is None:
         context_lib.incomplete(context, cycle, states.CHECKING,
                                ['no time left for the checks'])
@@ -113,14 +114,13 @@ def run(context, cycle, findings, cause_step=None):
     cycle['last_round'] = number
     cycle['incomplete_tries'] = 0
     cycle['resume'] = None
-    fixed, not_fixed = _apply_fix_checks(jobs, outcomes, marked)
+    fixed, not_fixed = _apply_fix_checks(jobs, outcomes, marked, number)
     change_ids, late_ids = [], []
     for job, out in zip(jobs, outcomes):
         if job.step == 'break_checker':
             change_ids, late_ids = _apply_break(context, cycle, findings,
                                                 out.answer, current, changed,
                                                 shown)
-    store.write_list(cycle['cycle'], findings)
     if cause_step is not None:
         cause_step(context, cycle, findings)
     states.end_of_round(cycle, findings, state.now())
@@ -135,7 +135,7 @@ def run(context, cycle, findings, cause_step=None):
         'tokens': tokens}, ended_by=cycle.get('ended_by'))
 
 
-def _apply_fix_checks(jobs, outcomes, marked):
+def _apply_fix_checks(jobs, outcomes, marked, number):
     """Marks each checked finding fixed or open with one more failed repair.
 
     Returns:
@@ -158,6 +158,7 @@ def _apply_fix_checks(jobs, outcomes, marked):
         else:
             finding['status'] = 'open'
             finding['failed_repairs'] = finding.get('failed_repairs', 0) + 1
+            finding.setdefault('tried_rounds', []).append(number)
             finding['last_check'] = (result or {}).get(
                 'evidence', 'no answer for this finding')
             not_fixed.append(finding['id'])

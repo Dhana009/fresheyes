@@ -5,6 +5,7 @@ the automatic review hook started the call (its processes then run each wave
 at once, within the hook's time budget), and the lines the report gathers.
 """
 
+import copy
 import hashlib
 import json
 import os
@@ -43,8 +44,8 @@ class Context:
         store: The target's Store.
         work: The target's text as the call found it.
         from_hook: Whether the automatic review hook started the call.
-        budget: A function returning whether one more wave of processes fits
-            the hook's time limit, or None.
+        budget: A function of deadline_s returning whether one more wave (or
+            retry) of processes fits the hook's time limit, or None.
         notes, proposals, changes, dropped: Lines for the report and output.
     """
 
@@ -72,14 +73,23 @@ class Context:
             return settings['max_runs']
         return settings['parallel']
 
+    def fits(self, settings):
+        """Returns whether one more wave or retry fits the time budget."""
+        return self.budget is None or self.budget(settings['deadline_s'])
+
     def reread(self):
         """Reads the target again; returns its text ('' if unreadable)."""
         self.work = self.store.read_work() or ''
         return self.work
 
 
-def run_jobs(context, jobs, settings, keep=None):
+def run_jobs(context, jobs, settings, keep=None, cycle=None, phase=None):
     """Runs one wave of jobs, removing their run folders after.
+
+    When the automatic review hook runs the wave, the cycle is first written
+    as the incomplete round it would be if the hook were killed now (phase),
+    so a killed hook leaves an incomplete round, never a half-written one;
+    the round's normal end overwrites it.
 
     Args:
         context: The Context.
@@ -87,19 +97,26 @@ def run_jobs(context, jobs, settings, keep=None):
         settings: The cycle's settings.
         keep: Called with the outcomes before the folders are removed, to
             read what a process left in its folder (the fixer's copy).
+        cycle: The cycle, for the hook's pending mark.
+        phase: What a rerun would start from, for the pending mark.
 
     Returns:
         The outcomes, or None when the hook's time budget has no room for
         the wave (the round is then incomplete).
     """
     try:
-        if context.budget is not None and not context.budget():
+        if not context.fits(settings):
             context.notes.append('the hook\'s time limit had no room for '
                                  'another wave of processes')
             return None
+        if context.from_hook and cycle is not None and phase is not None:
+            pending = copy.deepcopy(cycle)
+            _mark_incomplete(pending, phase, False)
+            context.store.write_cycle(pending)
         outcomes = run_lib.run_all(jobs, settings,
                                    context.store.project_root,
-                                   context.parallel(settings))
+                                   context.parallel(settings),
+                                   lambda: context.fits(settings))
         if keep is not None:
             keep(outcomes)
         return outcomes
@@ -132,11 +149,18 @@ def incomplete(context, cycle, phase, causes, tokens=0, fixer_budget=False):
         tokens: Tokens the failed round used.
         fixer_budget: Whether this try failed on the fixer's size budget.
     """
+    _mark_incomplete(cycle, phase, fixer_budget)
+    context.notes.extend(f'incomplete: {cause}' for cause in causes)
+    context.store.write_cycle(cycle)
+    record(context.store, cycle, {'tokens': tokens})
+
+
+def _mark_incomplete(cycle, phase, fixer_budget):
+    """Moves a cycle to incomplete, or to the person at incomplete_limit."""
     cycle['incomplete_tries'] += 1
     cycle['incomplete_causes'].append('fixer_budget' if fixer_budget
                                       else 'reviewers_failed')
     cycle['resume'] = phase
-    context.notes.extend(f'incomplete: {cause}' for cause in causes)
     if cycle['incomplete_tries'] >= cycle['settings']['incomplete_limit']:
         tries = cycle['incomplete_causes'][-cycle['incomplete_tries']:]
         reason = ('fixer_budget' if all(one == 'fixer_budget'
@@ -145,5 +169,3 @@ def incomplete(context, cycle, phase, causes, tokens=0, fixer_budget=False):
         states.wait(cycle, reason, state.now())
     else:
         cycle['state'] = states.INCOMPLETE
-    context.store.write_cycle(cycle)
-    record(context.store, cycle, {'tokens': tokens})

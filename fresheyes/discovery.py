@@ -42,7 +42,8 @@ def run(context, cycle):
                 schema=context_lib.schema('discovery'),
                 prompt_file=cards.write_prompt(folder, texts),
                 run_folder=folder, label=f'{name}-{number}'))
-    outcomes = context_lib.run_jobs(context, jobs, settings)
+    outcomes = context_lib.run_jobs(context, jobs, settings, cycle=cycle,
+                                    phase=states.FINDING)
     if outcomes is None:
         context_lib.incomplete(context, cycle, states.FINDING,
                                ['no time left for round 1'])

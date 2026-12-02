@@ -78,7 +78,8 @@ def run(context, cycle, findings):
         kept['others'] = _snapshot(folder, {store.target, 'scope.json'})
         del outcomes  # read from the folder only
 
-    outcomes = context_lib.run_jobs(context, [job], settings, keep)
+    outcomes = context_lib.run_jobs(context, [job], settings, keep, cycle,
+                                    states.FIXING)
     if outcomes is None:
         context_lib.incomplete(context, cycle, states.FIXING,
                                ['no time left for the fixer'])

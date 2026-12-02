@@ -13,6 +13,7 @@ import datetime
 import difflib
 import os
 
+from fresheyes import cause
 from fresheyes import checking
 from fresheyes import constants
 from fresheyes import context as context_lib
@@ -20,6 +21,7 @@ from fresheyes import discovery
 from fresheyes import fixing
 from fresheyes import kinds
 from fresheyes import project
+from fresheyes import queue
 from fresheyes import report
 from fresheyes import request as request_lib
 from fresheyes import rewrite
@@ -393,7 +395,7 @@ def _fix_then_check(context, cycle, phase):
             context.notes.append('make the fixes marked fix in the target, '
                                  'then run review again')
             return
-    checking.run(context, cycle, findings, cause_step=None)
+    checking.run(context, cycle, findings, cause_step=cause.run)
 
 
 def decide(project_root, target, finding_id, mark, evidence=None, cwd=None):
@@ -436,6 +438,7 @@ def decide(project_root, target, finding_id, mark, evidence=None, cwd=None):
         store.append(cycle['cycle'], store_lib.DECISIONS,
                      dict(entry, time=state.now()))
         store.write_list(cycle['cycle'], findings)
+        queue.add(project_root, name, 'decide')
         return output(context_lib.Context(store, store.read_work() or ''),
                       cycle)
     finally:

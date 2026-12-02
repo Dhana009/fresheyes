@@ -30,6 +30,7 @@ FIXED = WORK.replace('1. The system shall store the file and show Saved.',
 FIXER = '"goal": "Fix only'
 FIX_CHECK = '"goal": "For each listed finding'
 BREAK = '"goal": "Find Blocker'
+CAUSE = '"goal": "Name the assumption'
 
 
 def finding(severity, quote=None, line=1, absence=None, evidence='why'):
@@ -141,3 +142,11 @@ def mark_all(s, mark='fix', evidence=None):
         if one['status'] == 'open':
             controller.decide(s.project, TARGET, one['id'], mark, evidence,
                               cwd=s.project)
+
+
+def cause(assumption='the check line is read as part of the requirement',
+          **extra):
+    """Returns a plan step for a cause finder."""
+    return dict({'when': [CAUSE], 'repeat': True, 'answer': {
+        'finding': '', 'assumption': assumption, 'evidence': 'line 10'}},
+        **extra)

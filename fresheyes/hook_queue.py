@@ -1,0 +1,91 @@
+"""PostToolUse hook: queues a written file of a known kind for review.
+
+Run as: PYTHONPATH=<plugin root> python3 -m fresheyes.hook_queue
+
+With auto_review on, a file the session wrote (Write, Edit, MultiEdit,
+NotebookEdit, or a Bash command that changed it since it started) whose kind
+has gate on_request is queued; the background Stop hook reviews it when the
+turn ends. Never blocks: always exits 0.
+"""
+
+import os
+import sys
+
+from fresheyes import hook_bash_start
+from fresheyes import hook_input
+from fresheyes import kinds
+from fresheyes import queue
+from fresheyes import settings as settings_lib
+from fresheyes import state
+
+_FILE_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
+_SKIP = ('.git', '.fresheyes', 'node_modules', '__pycache__', '.venv')
+
+
+def reviewable(project_root, target, settings):
+    """Returns whether a target is of a known kind with gate on_request."""
+    try:
+        _, kind = kinds.kind_for(target, settings)
+    except ValueError:
+        return False
+    return kind.get('gate', 'on_request') == 'on_request'
+
+
+def _relative(project_root, path, cwd):
+    """Returns a file's project-relative path, or None outside the project."""
+    full = os.path.realpath(os.path.join(cwd or project_root, path))
+    relative = os.path.relpath(full, project_root)
+    try:
+        return state.target_path(relative.replace(os.sep, '/'))
+    except ValueError:
+        return None
+
+
+def changed_since(project_root, since):
+    """Returns the project's files changed since a time (epoch seconds)."""
+    found = []
+    for root, folders, names in os.walk(project_root):
+        folders[:] = [name for name in folders if name not in _SKIP]
+        for name in names:
+            path = os.path.join(root, name)
+            try:
+                if os.path.getmtime(path) >= since:
+                    found.append(os.path.relpath(path, project_root).replace(
+                        os.sep, '/'))
+            except OSError:
+                continue
+    return found
+
+
+def main(raw, environ):
+    """Queues what the tool call wrote; always exits 0."""
+    if hook_input.inner(environ):
+        return 0
+    data = hook_input.read(raw)
+    project_root = hook_input.project_root(data, environ)
+    try:
+        settings = settings_lib.load(project_root)
+        if not settings.get('auto_review'):
+            return 0
+        tool = data.get('tool_name')
+        given = data.get('tool_input') or {}
+        if tool in _FILE_TOOLS:
+            path = given.get('file_path') or given.get('notebook_path')
+            names = [_relative(project_root, path, data.get('cwd'))] \
+                if path else []
+        elif tool == 'Bash':
+            since = hook_bash_start.started_at(project_root,
+                                               data.get('session_id', ''))
+            names = changed_since(project_root, since) if since else []
+        else:
+            names = []
+        for name in names:
+            if name and reviewable(project_root, name, settings):
+                queue.add(project_root, name, 'write')
+    except (OSError, ValueError) as error:
+        sys.stderr.write(f'fresheyes: queue: {error}\n')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.stdin.read(), os.environ))

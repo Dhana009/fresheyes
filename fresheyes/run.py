@@ -358,12 +358,23 @@ def _tokens(reply):
     return total
 
 
-def run_with_retries(job, settings, project_root):
-    """Runs a job, again up to retries times while it fails."""
+def run_with_retries(job, settings, project_root, fits=None):
+    """Runs a job, again up to retries times while it fails.
+
+    Args:
+        job: The Job.
+        settings: The cycle's settings.
+        project_root: The project root.
+        fits: Called before each retry; a retry starts only when it returns
+            True (the hook's time budget). None: always.
+    """
     tries = 1 + max(0, int(settings.get('retries', 0)))
     outcome = Outcome(None, 'not run', 0)
     used = 0
     for attempt in range(1, tries + 1):
+        if attempt > 1 and fits is not None and not fits():
+            outcome.error = f'{outcome.error}; no time left for a retry'
+            break
         outcome = run_one(job, settings, project_root)
         used += outcome.tokens
         outcome.tries = attempt
@@ -373,7 +384,7 @@ def run_with_retries(job, settings, project_root):
     return outcome
 
 
-def run_all(jobs, settings, project_root, parallel=None):
+def run_all(jobs, settings, project_root, parallel=None, fits=None):
     """Runs jobs, at most parallel at once, each with its retries.
 
     Args:
@@ -381,6 +392,7 @@ def run_all(jobs, settings, project_root, parallel=None):
         settings: The cycle's settings.
         project_root: The project's root folder (for the deny rules).
         parallel: How many at once; settings['parallel'] when None.
+        fits: See run_with_retries.
 
     Returns:
         A list of Outcome, in the order of jobs.
@@ -389,6 +401,6 @@ def run_all(jobs, settings, project_root, parallel=None):
         return []
     width = max(1, int(parallel or settings.get('parallel', 1)))
     with concurrent.futures.ThreadPoolExecutor(max_workers=width) as pool:
-        futures = [pool.submit(run_with_retries, job, settings, project_root)
-                   for job in jobs]
+        futures = [pool.submit(run_with_retries, job, settings, project_root,
+                               fits) for job in jobs]
         return [future.result() for future in futures]

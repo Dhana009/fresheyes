@@ -122,3 +122,36 @@ variable Claude Code sets, as unfold's hook reads it).
   (changed) or `  <n> | text` (context), with deletions named by the line they followed; a finding outside the shown
   lines is dropped.
 * `decide` may change a mark (fix to contest or back) while the cycle is still in `fixing`.
+
+## Phase 4: failed repairs, the cause finder, rulings, the write lock, timeouts, automatic review
+
+**Built**
+* `fresheyes/cause.py`: a cause finder per finding at `repeat_limit`, inside the round (step 2), its proposal in
+  `proposals.jsonl`, the next fixer's card, the report and the output; a failed one is noted and the cycle goes on.
+* Hooks (`hooks/hooks.json`): `hook_prompt.py` (UserPromptSubmit: rulings and the wait line), `hook_write_lock.py`
+  (PreToolUse: the write lock), `hook_bash_start.py` (PreToolUse, Bash), `hook_queue.py` (PostToolUse: queue a
+  written target), `hook_stop.py` (quick Stop: announces), `hook_review.py` (background `asyncRewake` Stop, time limit
+  1000 s); `hook_session_start.py` now also checks timeouts. `queue.py` (the queue), `hook_input.py` (shared input).
+* Waves started by the hook first write the cycle as the incomplete round it would be if the hook were killed, so a
+  killed hook leaves an incomplete round; retries start only when one more `deadline_s` fits.
+
+**Tests: 83 passed of 83** (19 new).
+
+**Settled (spec silent or wrong)**
+* A review the hook starts that fails with an error (exit 2, for example a self-check not passed for a new `claude`)
+  wakes the writer too (Automatic review lists exit 1 or 3 and pass warnings): otherwise automatic review would stop
+  in silence, the harm the phase-4 test names ("a skipped review").
+* "A hook killed ... is incomplete" (Automatic review): each wave the hook starts writes the cycle as incomplete first
+  (resume at that part of the round, one more incomplete try); the round's normal end overwrites it. A kill during the
+  cause finder wave reruns the checks (the list is written only at the end of the round).
+* The cause finder's card: each try is a round the finding was checked `not_fixed` in, given as that round's copy and
+  its unified diff from the round before (`tries/round-<r>/...`, `tries/round-<r>.diff`); assumptions are the work's
+  `assumptions_from` section, else "none stated". The count goes back to 0 whether or not the cause finder answered.
+* Rulings in one prompt: each line starting `fresheyes rule` is applied in order; a refused one adds
+  "ruling refused: <reason>" to the prompt's context.
+* Bash changes (Automatic review: "files a Bash command changed"): a PreToolUse hook keeps the command's start time
+  outside the project; PostToolUse queues every file of an `on_request` kind changed since (skipping `.git`,
+  `.fresheyes`, `node_modules`, `__pycache__`, `.venv`).
+* The write lock matches Bash text naming `.fresheyes`, or `.claude/fresheyes` after `~`, `$HOME`, `${HOME}` or the
+  home folder's path; a project-relative `.claude/fresheyes/` is allowed.
+* `decide` queues its target whatever `auto_review` says; the background hook reviews only when `auto_review` is on.
