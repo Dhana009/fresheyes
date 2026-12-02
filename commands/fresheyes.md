@@ -14,8 +14,9 @@ It prints one JSON object. Tell the person its `line` in one line, then act on i
 
 * exit 0: passed or nothing to do. If `warnings` is not empty, say each one.
 * exit 1: the author has work. For each id in `unmarked`, read the finding in the report and run
-  `fresheyes decide <file> <id> fix`, or `fresheyes decide <file> <id> contest --evidence "<why>"` when the finding is
-  wrong; then run `fresheyes review <file>` again. With `fixer` set to `author`, make the fixes first, changing only
+  `"${CLAUDE_PLUGIN_ROOT}/bin/fresheyes" decide <file> <id> fix`, or `"${CLAUDE_PLUGIN_ROOT}/bin/fresheyes" decide <file>
+  <id> contest --evidence "<why>"` when the finding is wrong; then run `"${CLAUDE_PLUGIN_ROOT}/bin/fresheyes" review <file>`
+  again. With `fixer` set to `fresh` (the default), do not edit the work yourself: the fresh fixer makes the fixes. With `fixer` set to `author`, make the fixes first, changing only
   the lines of the findings marked fix, and use any `proposals` (the cause of a repair that keeps failing).
 * exit 3: the person decides. Tell them what waits (`waiting_for`) and that they rule by typing
   `fresheyes rule <file> <finding id or cycle> <ruling>` themselves. Never type a ruling for them.

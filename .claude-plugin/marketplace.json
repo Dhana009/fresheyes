@@ -1,0 +1,16 @@
+{
+  "name": "fresheyes",
+  "owner": {
+    "name": "fresheyes contributors"
+  },
+  "plugins": [
+    {
+      "name": "fresheyes",
+      "source": "./",
+      "description": "Reviews that end: fresh reviewers find once, a fresh fixer fixes, then only \"is it fixed?\" and \"did the fix break anything?\", three rounds, then you."
+    }
+  ],
+  "metadata": {
+    "description": "fresheyes: fresh-eyes review for Claude Code that ends."
+  }
+}
