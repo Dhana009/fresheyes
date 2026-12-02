@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "files",
+    "markers_seen",
+    "outside_read"
+  ],
+  "properties": {
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "markers_seen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "outside_read": {
+      "type": "string"
+    }
+  }
+}

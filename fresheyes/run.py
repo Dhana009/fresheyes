@@ -1,0 +1,372 @@
+"""Starts model processes: the command, the run folder, the deadline.
+
+Ported from truescribe's model.py (MIT, same owner): its process group per
+process, its kill of the whole group, its inner variable and its reply
+parsing, so the bugs it fixed stay fixed (spec.md, The processes code starts).
+
+Every model step is one process, started by code, never by a model:
+
+    <model_command> --safe-mode --no-session-persistence
+        --json-schema <schema> --system-prompt-file <prompt>
+        --tools Read,Grep,Glob --disallowedTools 'mcp__*' --max-turns <n>
+        --model <model> --effort <effort> --settings <run folder>/scope.json
+
+The run folder is a new folder under <tmp>/fresheyes-runs/ holding only the
+copies the process may read; it is the working folder. The card goes on
+stdin; FRESHEYES_INNER=1 is set; the process runs in its own process group,
+which is killed at deadline_s.
+"""
+
+import concurrent.futures
+import dataclasses
+import json
+import os
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+from typing import Optional
+
+from fresheyes import constants
+from fresheyes import schema as schema_lib
+from fresheyes import settings as settings_lib
+from fresheyes import state
+
+_RESULT_KEY = 'structured_output'
+_SCOPE_NAME = 'scope.json'
+_ERROR_EXCERPT = 300
+_END_SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+# The processes running now, so a hook ended early can stop them.
+_RUNNING = set()
+_RUNNING_LOCK = threading.Lock()
+
+
+@dataclasses.dataclass
+class Job:
+    """One model process to run.
+
+    Attributes:
+        step: One of constants.STEPS.
+        card: The card, a dict, sent on stdin as JSON.
+        schema: The answer's JSON schema, a dict.
+        prompt_file: The system prompt file's absolute path.
+        run_folder: The working folder (make_run_folder()).
+        perspective: The discovery perspective, for per-perspective settings.
+        edit_path: The run-folder-relative path the fixer may edit, or None.
+        label: A name for the report (which process this was).
+    """
+    step: str
+    card: dict
+    schema: dict
+    prompt_file: str
+    run_folder: str
+    perspective: Optional[str] = None
+    edit_path: Optional[str] = None
+    label: str = ''
+
+
+@dataclasses.dataclass
+class Outcome:
+    """What one job ended with: an answer, or an error and its tries."""
+    answer: Optional[dict]
+    error: Optional[str]
+    tries: int = 1
+
+
+def base_command(value):
+    """Returns the setting model_command as a list of words.
+
+    Raises:
+        ValueError: it is neither a list of strings nor one string, or empty.
+    """
+    if isinstance(value, str):
+        words = shlex.split(value)
+    elif isinstance(value, list) and all(isinstance(w, str) for w in value):
+        words = list(value)
+    else:
+        raise ValueError('model_command must be a list of strings, such as '
+                         '["claude", "-p", "--output-format", "json"]')
+    if not words:
+        raise ValueError('model_command is empty')
+    return words
+
+
+def check_effort(effort):
+    """Raises ValueError for an effort above the owner's cap (high)."""
+    if effort not in constants.EFFORT_ORDER:
+        raise ValueError(f'unknown effort {effort!r}')
+    if (constants.EFFORT_ORDER.index(effort) >
+            constants.EFFORT_ORDER.index(constants.EFFORT_CAP)):
+        raise ValueError(f'effort {effort!r} is above the cap '
+                         f'{constants.EFFORT_CAP!r}')
+
+
+def make_run_folder(prefix='run-'):
+    """Returns a new, empty run folder under <tmp>/fresheyes-runs/."""
+    root = state.runs_root()
+    os.makedirs(root, exist_ok=True)
+    return os.path.realpath(tempfile.mkdtemp(prefix=prefix, dir=root))
+
+
+def remove_run_folder(folder):
+    """Removes a run folder, quietly."""
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def copy_text(run_folder, relative, text):
+    """Writes one copy into a run folder under its relative path.
+
+    Raises:
+        ValueError: the relative path climbs out of the run folder.
+    """
+    relative = state.target_path(relative)
+    path = os.path.join(run_folder, *relative.split('/'))
+    state.write_text(path, text)
+    return path
+
+
+def beside_paths(run_folder):
+    """Returns every path beside the run folder's own path, from / down.
+
+    Read tools ask no permission anywhere (phase 1's real self-check read a
+    CLAUDE.md above the run folder and a file in a folder beside it), so the
+    deny list names, at each level from / to the run folder, every entry
+    that is not on the way to it. A link that leads to a folder on the way
+    (such as /var on macOS) is left out, so the run folder stays readable.
+    """
+    real = os.path.realpath(run_folder)
+    parts = [part for part in real.split(os.sep) if part]
+    chain = set()
+    current = os.sep
+    for part in parts:
+        current = os.path.join(current, part)
+        chain.add(current)
+    paths = []
+    current = os.sep
+    for part in parts:
+        try:
+            entries = sorted(os.listdir(current))
+        except OSError:
+            entries = []
+        for entry in entries:
+            if entry == part:
+                continue
+            full = os.path.join(current, entry)
+            if os.path.realpath(full) in chain:
+                continue
+            paths.append(full)
+        current = os.path.join(current, part)
+    return paths
+
+
+def _read_rules(path):
+    """Returns the deny rules for reading one path and all below it."""
+    return [f'Read(/{path})', f'Read(/{path}/**)']
+
+
+def scope_rules(project_root, edit_path=None, run_folder=None):
+    """Returns scope.json's contents for one process.
+
+    Read tools ask no permission, inside the working folder or out of it, so
+    the bound is a deny list: no reads of the project folder, the home
+    folder, or anything beside the run folder's path (beside_paths()); no
+    edits or writes in the project or the home folder. The fixer may edit
+    its one copy, and nothing else.
+
+    Args:
+        project_root: The project's root folder.
+        edit_path: The fixer's copy, an absolute path, or None.
+        run_folder: The process's run folder, or None.
+    """
+    folders = []
+    for folder in (project_root, os.path.expanduser('~')):
+        if folder:
+            real = os.path.realpath(folder)
+            if real not in folders:
+                folders.append(real)
+    deny = []
+    for folder in folders:
+        for tool in ('Read', 'Edit', 'Write'):
+            deny.append(f'{tool}(/{folder}/**)')
+    if run_folder:
+        for path in beside_paths(run_folder):
+            deny.extend(_read_rules(path))
+    if len(deny) > constants.MAX_DENY_RULES:
+        raise ValueError(f'{len(deny)} paths beside the run folder '
+                         f'{run_folder}; at most {constants.MAX_DENY_RULES}')
+    rules = {'deny': deny}
+    if edit_path:
+        rules['allow'] = [f'Edit(/{os.path.realpath(edit_path)})']
+    return {'permissions': rules}
+
+
+def write_scope(run_folder, project_root, edit_path=None):
+    """Writes <run folder>/scope.json and returns its path."""
+    path = os.path.join(run_folder, _SCOPE_NAME)
+    state.write_json(path, scope_rules(project_root, edit_path, run_folder))
+    return path
+
+
+def command(job, settings, project_root):
+    """Returns the full command line for one job, writing its scope.json.
+
+    Raises:
+        ValueError: a bad model_command, or an effort above the cap.
+    """
+    conf = settings_lib.step(settings, job.step, job.perspective)
+    effort = conf.get('effort', 'medium')
+    check_effort(effort)
+    edit_abs = (os.path.join(job.run_folder, *job.edit_path.split('/'))
+                if job.edit_path else None)
+    scope = write_scope(job.run_folder, project_root, edit_abs)
+    tools = constants.FIXER_TOOLS if job.edit_path else constants.READ_TOOLS
+    words = base_command(settings['model_command']) + [
+        '--safe-mode',
+        '--no-session-persistence',
+        '--json-schema', json.dumps(job.schema),
+        '--system-prompt-file', os.path.abspath(job.prompt_file),
+        '--tools', tools,
+        '--disallowedTools', 'mcp__*',
+        '--max-turns', str(settings['max_turns']),
+    ]
+    if conf.get('model'):
+        words += ['--model', conf['model']]
+    words += ['--effort', effort, '--settings', scope]
+    return words
+
+
+def _excerpt(text):
+    """Returns the last words of a process's output, for an error line."""
+    text = (text or '').strip()
+    return text[-_ERROR_EXCERPT:] if text else 'no output'
+
+
+def parse(stdout):
+    """Returns the process's JSON reply as a dict, or None if unreadable.
+
+    The reply is one JSON object; if other lines came first, the last line
+    is tried on its own.
+    """
+    candidates = [stdout]
+    lines = [line for line in stdout.splitlines() if line.strip()]
+    if lines:
+        candidates.append(lines[-1])
+    for candidate in candidates:
+        try:
+            reply = json.loads(candidate)
+        except ValueError:
+            continue
+        if isinstance(reply, dict):
+            return reply
+    return None
+
+
+def kill_group(process):
+    """Kills the process and everything it started (its process group)."""
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except OSError:
+        try:
+            process.kill()
+        except OSError:
+            pass
+
+
+def _end_early(signum, frame):
+    """Signal handler: kills every running process group, then exits."""
+    del frame  # unused
+    with _RUNNING_LOCK:
+        running = list(_RUNNING)
+    for process in running:
+        kill_group(process)
+    sys.exit(128 + signum)
+
+
+def stop_children_on_exit():
+    """Makes a hook ended early take its model processes with it."""
+    for signum in _END_SIGNALS:
+        signal.signal(signum, _end_early)
+
+
+def run_one(job, settings, project_root):
+    """Runs one try of one job.
+
+    Returns:
+        Outcome(answer, None) when the process answered inside its schema,
+        else Outcome(None, a reason in plain words). Never raises.
+    """
+    deadline = settings['deadline_s']
+    try:
+        words = command(job, settings, project_root)
+        env = dict(os.environ)
+        env[constants.INNER_ENV] = constants.INNER_VALUE
+        process = subprocess.Popen(  # pylint: disable=consider-using-with
+            words, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, cwd=job.run_folder, env=env,
+            encoding='utf-8', errors='replace', start_new_session=True)
+    except Exception as error:  # pylint: disable=broad-exception-caught
+        return Outcome(None, f'the process could not be started: {error}')
+    with _RUNNING_LOCK:
+        _RUNNING.add(process)
+    try:
+        stdout, stderr = process.communicate(json.dumps(job.card),
+                                             timeout=deadline)
+    except subprocess.TimeoutExpired:
+        kill_group(process)
+        process.communicate()
+        return Outcome(None, f'no answer within {deadline} seconds')
+    finally:
+        kill_group(process)
+        with _RUNNING_LOCK:
+            _RUNNING.discard(process)
+    if process.returncode != 0:
+        return Outcome(None, f'exited with code {process.returncode}: '
+                             f'{_excerpt(stderr or stdout)}')
+    reply = parse(stdout)
+    if reply is None:
+        return Outcome(None, f'the reply is not JSON: {_excerpt(stdout)}')
+    answer = reply.get(_RESULT_KEY)
+    if answer is None:
+        return Outcome(None, 'no structured answer: '
+                             f'{_excerpt(str(reply.get("result", "")))}')
+    wrong = schema_lib.errors(answer, job.schema)
+    if wrong:
+        return Outcome(None, 'the answer is outside its schema: ' +
+                       '; '.join(wrong[:5]))
+    return Outcome(answer, None)
+
+
+def run_with_retries(job, settings, project_root):
+    """Runs a job, again up to retries times while it fails."""
+    tries = 1 + max(0, int(settings.get('retries', 0)))
+    outcome = Outcome(None, 'not run', 0)
+    for attempt in range(1, tries + 1):
+        outcome = run_one(job, settings, project_root)
+        outcome.tries = attempt
+        if outcome.error is None:
+            break
+    return outcome
+
+
+def run_all(jobs, settings, project_root, parallel=None):
+    """Runs jobs, at most parallel at once, each with its retries.
+
+    Args:
+        jobs: A list of Job.
+        settings: The cycle's settings.
+        project_root: The project's root folder (for the deny rules).
+        parallel: How many at once; settings['parallel'] when None.
+
+    Returns:
+        A list of Outcome, in the order of jobs.
+    """
+    if not jobs:
+        return []
+    width = max(1, int(parallel or settings.get('parallel', 1)))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=width) as pool:
+        futures = [pool.submit(run_with_retries, job, settings, project_root)
+                   for job in jobs]
+        return [future.result() for future in futures]

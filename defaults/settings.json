@@ -1,0 +1,55 @@
+{
+  "model_command": [
+    "claude",
+    "-p",
+    "--output-format",
+    "json"
+  ],
+  "kinds": {},
+  "steps": {
+    "discovery": {
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "fixer": {
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "fix_checker": {
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "break_checker": {
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "cause_finder": {
+      "model": "sonnet",
+      "effort": "medium"
+    }
+  },
+  "deadline_s": 300,
+  "max_turns": 20,
+  "retries": 1,
+  "max_runs": 9,
+  "parallel": 3,
+  "max_findings": 10,
+  "break_context_lines": 10,
+  "auto_review": true,
+  "fixer": "fresh",
+  "fixer_growth": 0.1,
+  "runs_per_perspective": "by_size",
+  "repeat_limit": 2,
+  "round_cap": 3,
+  "cycle_cap": 2,
+  "incomplete_limit": 2,
+  "rewrite_share": 0.5,
+  "person_timeout_days": 7,
+  "secret_patterns": [
+    "(?i)(api_?key|secret|token|password)\\s*[:=]\\s*\\S+",
+    "sk-[A-Za-z0-9_-]{20,}",
+    "gh[pousr]_[A-Za-z0-9]{36}",
+    "AKIA[0-9A-Z]{16}",
+    "-----BEGIN [A-Z ]*PRIVATE KEY-----"
+  ]
+}

@@ -1,0 +1,236 @@
+{
+  "name": "fresheyes",
+  "version": "0.1.0",
+  "description": "Reviews any piece of work with fresh reviewers and ends: the pass bar first, one wide discovery round, then only \"is it fixed?\" and \"did the fix break anything?\", three rounds, then the person.",
+  "homepage": "https://github.com/Dhana009/fresheyes",
+  "repository": "https://github.com/Dhana009/fresheyes",
+  "license": "MIT",
+  "keywords": [
+    "review",
+    "fresh-eyes",
+    "elephant-goldfish",
+    "hooks"
+  ],
+  "userConfig": {
+    "discovery_model": {
+      "type": "string",
+      "title": "Discovery reviewers: model",
+      "description": "The model the discovery reviewers run on.",
+      "options": [
+        "haiku",
+        "sonnet",
+        "opus"
+      ],
+      "default": "sonnet"
+    },
+    "discovery_effort": {
+      "type": "string",
+      "title": "Discovery reviewers: effort",
+      "description": "The thinking effort of the discovery reviewers; never above high.",
+      "options": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "default": "medium"
+    },
+    "fixer_model": {
+      "type": "string",
+      "title": "Fixer: model",
+      "description": "The model the fixer run on.",
+      "options": [
+        "haiku",
+        "sonnet",
+        "opus"
+      ],
+      "default": "sonnet"
+    },
+    "fixer_effort": {
+      "type": "string",
+      "title": "Fixer: effort",
+      "description": "The thinking effort of the fixer; never above high.",
+      "options": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "default": "medium"
+    },
+    "fix_checker_model": {
+      "type": "string",
+      "title": "Fix checkers: model",
+      "description": "The model the fix checkers run on.",
+      "options": [
+        "haiku",
+        "sonnet",
+        "opus"
+      ],
+      "default": "sonnet"
+    },
+    "fix_checker_effort": {
+      "type": "string",
+      "title": "Fix checkers: effort",
+      "description": "The thinking effort of the fix checkers; never above high.",
+      "options": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "default": "medium"
+    },
+    "break_checker_model": {
+      "type": "string",
+      "title": "Break checker: model",
+      "description": "The model the break checker run on.",
+      "options": [
+        "haiku",
+        "sonnet",
+        "opus"
+      ],
+      "default": "sonnet"
+    },
+    "break_checker_effort": {
+      "type": "string",
+      "title": "Break checker: effort",
+      "description": "The thinking effort of the break checker; never above high.",
+      "options": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "default": "medium"
+    },
+    "cause_finder_model": {
+      "type": "string",
+      "title": "Cause finder: model",
+      "description": "The model the cause finder run on.",
+      "options": [
+        "haiku",
+        "sonnet",
+        "opus"
+      ],
+      "default": "sonnet"
+    },
+    "cause_finder_effort": {
+      "type": "string",
+      "title": "Cause finder: effort",
+      "description": "The thinking effort of the cause finder; never above high.",
+      "options": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "default": "medium"
+    },
+    "deadline_s": {
+      "type": "number",
+      "title": "Deadline per process (s)",
+      "description": "Seconds before code kills a reviewer process.",
+      "default": 300
+    },
+    "max_turns": {
+      "type": "number",
+      "title": "Turns per process",
+      "description": "The most turns one reviewer process may take.",
+      "default": 20
+    },
+    "retries": {
+      "type": "number",
+      "title": "Retries per process",
+      "description": "How often a process that failed is started again before the round is incomplete.",
+      "default": 1
+    },
+    "max_runs": {
+      "type": "number",
+      "title": "Reviewer processes per round",
+      "description": "The most reviewer processes one round starts.",
+      "default": 9
+    },
+    "parallel": {
+      "type": "number",
+      "title": "Processes at once",
+      "description": "How many processes run at the same time.",
+      "default": 3
+    },
+    "max_findings": {
+      "type": "number",
+      "title": "Findings per process",
+      "description": "The most findings one process may report (its most severe).",
+      "default": 10
+    },
+    "break_context_lines": {
+      "type": "number",
+      "title": "Lines around each change",
+      "description": "Lines around each change that the break checker sees.",
+      "default": 10
+    },
+    "auto_review": {
+      "type": "boolean",
+      "title": "Automatic review",
+      "description": "Review a changed file of a known kind in the background when a turn ends.",
+      "default": true
+    },
+    "fixer": {
+      "type": "string",
+      "title": "Who fixes",
+      "description": "fresh: a fresh fixer process makes the fixes marked fix; author: the author's own session does.",
+      "options": [
+        "fresh",
+        "author"
+      ],
+      "default": "fresh"
+    },
+    "fixer_growth": {
+      "type": "number",
+      "title": "Fixer growth (share)",
+      "description": "The most the fixer's copy may grow in one round, as a share of its lines.",
+      "default": 0.1
+    },
+    "runs_per_perspective": {
+      "type": "string",
+      "title": "Runs per perspective",
+      "description": "by_size: each kind's size rows; always_3: three runs in every size row.",
+      "options": [
+        "by_size",
+        "always_3"
+      ],
+      "default": "by_size"
+    },
+    "repeat_limit": {
+      "type": "number",
+      "title": "Failed repairs before a cause finder",
+      "description": "Failed repairs of one finding before a fresh cause finder runs.",
+      "default": 2
+    },
+    "round_cap": {
+      "type": "number",
+      "title": "Rounds per cycle",
+      "description": "Rounds in one cycle before the person is asked.",
+      "default": 3
+    },
+    "cycle_cap": {
+      "type": "number",
+      "title": "Cycles without a pass",
+      "description": "Cycles in a row ending without a pass before the person is asked.",
+      "default": 2
+    },
+    "incomplete_limit": {
+      "type": "number",
+      "title": "Incomplete runs of a round",
+      "description": "Incomplete runs of one round before the person is asked.",
+      "default": 2
+    },
+    "rewrite_share": {
+      "type": "number",
+      "title": "Rewrite share",
+      "description": "Share of the previous round's lines changed that makes a rewrite.",
+      "default": 0.5
+    },
+    "person_timeout_days": {
+      "type": "number",
+      "title": "Days waiting for the person",
+      "description": "Days a cycle waits for the person before it closes.",
+      "default": 7
+    }
+  }
+}

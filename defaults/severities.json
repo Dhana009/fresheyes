@@ -1,0 +1,5 @@
+{
+  "Blocker": "The work cannot be used for its purpose as written: it does the wrong thing, contradicts the request, or cannot be built or followed.",
+  "Major": "A checklist item fails in a way a reader or builder would act on wrongly or would have to guess.",
+  "Nit": "Anything else (wording, style, polish). A Nit never blocks."
+}

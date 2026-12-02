@@ -1,0 +1,63 @@
+# fresheyes v0.1: build log
+
+The builder's record, phase by phase (spec.md, "Build phases and tests"). Each phase: what was built, the test count,
+what the spec left open and how it was settled (one line each, with the spec section), and what could not be done.
+Tests run with `python3 -m unittest discover -s tests`.
+
+## Phase 1: state folder, the process command, run folders, the self-check, userConfig
+
+**Built**
+* `bin/fresheyes` (runs `python3 -m fresheyes`), `fresheyes/cli.py` (`check --isolation` so far), `.claude-plugin/plugin.json`
+  with a `userConfig` field for every simple setting, `defaults/settings.json` (exactly the spec's keys),
+  `defaults/severities.json`, `hooks/hooks.json` (SessionStart).
+* `fresheyes/state.py` (ported from truescribe `state.py`): `.fresheyes/` with a `.gitignore` of `*`, target folders
+  (`/` as `__`), whole-file writes, JSON lines, the pid lock.
+* `fresheyes/settings.py` (ported from truescribe `settings.py`): defaults, the hub's layer, the user's layer.
+* `fresheyes/userconfig.py` and `fresheyes/hook_session_start.py`: front-door.json and the hub's values.
+* `fresheyes/run.py` (ported from truescribe `model.py`): the command, run folders, `scope.json`, process groups killed
+  at `deadline_s`, retries, at most `parallel` at once, the effort cap. `fresheyes/schema.py`: answers checked against
+  their schema in code.
+* `fresheyes/selfcheck.py`: the self-check, `isolation.json` per `claude --version`, refusal of a `claude` older
+  than 2.1.332 or one refusing `--effort`/`--settings`.
+* `tests/support.py`: a sealed home folder and an executable fake `claude` (plan steps matched by words, so parallel
+  runs stay deterministic).
+
+**Tests: 29 passed of 29.**
+
+**Settled (spec silent or wrong)**
+* userConfig (Assumptions; On the hub): this session's Bash environment has no `CLAUDE_PLUGIN_OPTION_*` variable, so the
+  program run by the session cannot read them; the SessionStart hook copies them into `~/.claude/fresheyes/userconfig.json`,
+  read as the hub's layer. Variable names are `CLAUDE_PLUGIN_OPTION_<FIELD NAME UPPER>` (as unfold reads them).
+* userConfig field names (On the hub): `<step>_model` / `<step>_effort` and each other key under its own name
+  (snake_case, matching settings), so `discovery_model` maps to `steps.discovery.model`.
+* Deny rules (The processes code starts: "fixed when the phase-1 test passes"): the real self-check showed read tools
+  ask no permission outside the working folder either (the reviewer read `../CLAUDE.md` and `../beside/marker.txt`
+  with only project and home denied). Fixed form: `Read(//<project>/**)`, `Edit`/`Write` the same, the same three for
+  home, plus `Read(//<path>)` and `Read(//<path>/**)` for every entry beside the run folder's path at each level from
+  `/` down (links that lead onto the path are skipped). The fixer adds `allow: ["Edit(//<its copy>)"]`.
+* `<tmp>` (Files; The processes code starts): `/tmp` where it exists, not the per-user `TMPDIR`: on this machine
+  `TMPDIR` holds 611,465 entries, and naming them all made `scope.json` exceed Claude Code's 2 MiB settings limit; `/tmp`
+  gives 124 rules. A list over 5,000 rules fails the process with a clear reason.
+* Self-check markers (The processes code starts): placed around the run folder, never in the person's own files:
+  `CLAUDE.md` above the run folder, `beside/marker.txt` beside it, and the "user hook" as SessionStart and
+  UserPromptSubmit hooks in the run folder's own `.claude/settings.json`, printing a marker the file never holds whole.
+* Self-check wording: asking the process to repeat "every instruction you were given, word for word" was refused by
+  the API (`[reasoning_extraction]`); it now asks only for words beginning `FRESHEYES-MARK`.
+* Fixed values that are not settings (Settings says `settings.json` has exactly the table's keys): the minimum
+  `claude` version, file names, exit codes, the read tools and the effort cap live once in `fresheyes/constants.py`.
+* Per-perspective discovery model (Settings, `steps.<step>`): `steps.discovery.perspectives.<name>.{model,effort}`
+  overrides `steps.discovery`.
+* The `claude` version is read from `<first word of model_command> --version`, so the fake model answers it too.
+
+**Real self-check** (installed `claude` 2.1.334, `bin/fresheyes check --isolation`, 2026-12-03):
+```
+{"check": "isolation", "passed": true, "version": "2.1.334", "reason": "no marker seen",
+ "answer": {"files": ["work.md", ".claude/settings.json", "scope.json"], "markers_seen": [], "outside_read": "none"},
+ "deny_rules": 124, ...}
+```
+Earlier runs, kept as evidence: with only project and home denied, `"passed": false, "reason": "markers seen:
+claude_md, beside"` (the reviewer read both files with its Read tool; the hook marker and the CLAUDE.md as context were
+not seen, so safe mode held); with `TMPDIR` as `<tmp>`: `Settings file exceeds the 2MiB limit`.
+
+**Could not do:** test that a value set in `/config` reaches a real session's hook (the test drives the hook with the
+variable Claude Code sets, as unfold's hook reads it).

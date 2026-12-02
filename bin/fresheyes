@@ -1,0 +1,4 @@
+#!/bin/sh
+# The front door: fresheyes <command> prints one JSON object (spec.md, The front door).
+here=$(cd "$(dirname "$0")/.." && pwd)
+PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m fresheyes "$@"

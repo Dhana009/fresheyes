@@ -1,0 +1,16 @@
+{
+  "description": "fresheyes: reviews that end",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PYTHONPATH=\"${CLAUDE_PLUGIN_ROOT}\" python3 -m fresheyes.hook_session_start",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
