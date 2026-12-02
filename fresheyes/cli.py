@@ -31,6 +31,11 @@ def _parser():
     review = commands.add_parser('review', add_help=False)
     review.add_argument('target')
     review.add_argument('--request')
+    decide = commands.add_parser('decide', add_help=False)
+    decide.add_argument('target')
+    decide.add_argument('finding')
+    decide.add_argument('mark', choices=('fix', 'contest'))
+    decide.add_argument('--evidence')
     status = commands.add_parser('status', add_help=False)
     status.add_argument('target', nargs='?')
     status.add_argument('--stats', action='store_true')
@@ -47,6 +52,12 @@ def _print(data):
 def _review(args, project_root):
     """fresheyes review <target> [--request FILE]."""
     return controller.review(project_root, args.target, args.request)
+
+
+def _decide(args, project_root):
+    """fresheyes decide <target> <finding> fix|contest [--evidence TEXT]."""
+    return controller.decide(project_root, args.target, args.finding,
+                             args.mark, args.evidence)
 
 
 def _status(args, project_root):
@@ -69,7 +80,8 @@ def _check(args, project_root):
     raise ValueError('check of kinds is not built yet')
 
 
-_COMMANDS = {'review': _review, 'status': _status, 'check': _check}
+_COMMANDS = {'review': _review, 'decide': _decide, 'status': _status,
+             'check': _check}
 
 
 def main(argv, environ=None):

@@ -21,6 +21,15 @@ Save a file and tell the person it saved.
 2. The system shall respond quickly.
 '''
 TARGET = 'docs/requirements.md'
+STORE = 'shall store the file and show Saved'
+QUICK = 'respond quickly'
+FIXED = WORK.replace('1. The system shall store the file and show Saved.',
+                     '1. The system shall store the file.\n'
+                     '   Check: open the file.\n'
+                     '3. The system shall show Saved after storing.')
+FIXER = '"goal": "Fix only'
+FIX_CHECK = '"goal": "For each listed finding'
+BREAK = '"goal": "Find Blocker'
 
 
 def finding(severity, quote=None, line=1, absence=None, evidence='why'):
@@ -96,3 +105,39 @@ class Scenario:
         """Returns the latest report's text."""
         return state.read_text(self.store.report_path(
             self.store.cycles()[-1]))
+
+
+def fixer(text, results=(), **extra):
+    """Returns a plan step for the fixer: it writes its copy and answers."""
+    return dict({'when': [FIXER], 'write': {TARGET: text},
+                 'answer': {'results': [{'finding': ident, 'done': 'edited',
+                                         'what': 'fixed it'}
+                                        for ident in results]}}, **extra)
+
+
+def fix_check(verdicts, **extra):
+    """Returns a plan step for a fix checker: verdicts is {id: result}."""
+    return dict({'when': [FIX_CHECK], 'repeat': True, 'answer': {'results': [
+        {'finding': ident, 'result': result, 'evidence': 'line 9'}
+        for ident, result in verdicts.items()]}}, **extra)
+
+
+def break_check(findings=(), **extra):
+    """Returns a plan step for the break checker."""
+    return dict({'when': [BREAK], 'answer': {'findings': list(findings)}},
+                **extra)
+
+
+def round_one_two_findings():
+    """Returns plan steps for a round 1 with two Major findings."""
+    return [clean('intent'), step('ears', discovery({
+        'ears.one-thing': [finding('Major', STORE, 9)],
+        'ears.testable': [finding('Major', QUICK, 11)]}))]
+
+
+def mark_all(s, mark='fix', evidence=None):
+    """Marks every open finding."""
+    for one in s.findings():
+        if one['status'] == 'open':
+            controller.decide(s.project, TARGET, one['id'], mark, evidence,
+                              cwd=s.project)

@@ -89,3 +89,36 @@ variable Claude Code sets, as unfold's hook reads it).
 * An absence whose `after_line` is outside the work is dropped, like one whose words are empty.
 * A size row needing more than `max_runs` (spec: `check` refuses it): `review` refuses it too (exit 2) rather than start
   a round over the limit.
+
+## Phase 3: rounds 2 and 3
+
+**Built**
+* `defaults/steps/` (`_common.md` and one file per step, each naming its knowledge pages).
+* The controller split into one-job modules: `context.py` (what a call works with, waves, records, incomplete),
+  `discovery.py` (round 1), `fixing.py` (the fresh fixer and code's write-back), `checking.py` (grouped fix
+  checks, the break check, change findings, late finds), `rewrite.py` (new work told from a fix), `states.py`
+  (end of round, rulings), `controller.py` (`review`, `decide`, `rule`, `status`).
+* `decide` on the front door; `controller.rule` applies the rulings table (the hook that calls it is phase 4).
+
+**Tests: 64 passed of 64** (19 new).
+
+**Settled (spec silent or wrong)**
+* Fix-check groups (The processes code starts): contiguous groups in list order, as even as possible; a checker's
+  answer counts only for its own group's findings, and a finding it leaves unanswered counts as `not_fixed`.
+* The write-back (States; Formats): code keeps the fixer's copy as `cycle-<n>/fixer-copy.md` and marks the write-back
+  in `cycle.json` before writing the target; the next call finishes a marked write-back or leaves an author's later
+  change to the rewrite check. Files does not list `fixer-copy.md`; it is the smallest record that makes a killed
+  write-back recoverable.
+* Rewrite measure (States, rewrite row): "the target as the cycle last left it" is its last round copy, or the fixer's
+  copy after a write-back; with `fixer` `author`, distance is counted on the previous copy's lines from each
+  `marked_fix` finding's quote (else its stored line). The share is the previous round copy's lines removed or replaced.
+* A new cycle after a rewrite runs its round 1 in the same call (States: "a new cycle starts as in the first two rows").
+  Its request: the `--request` given now, else the previous cycle's request when it came from a file, else the
+  work's request section again.
+* `fixer` `author` with all findings marked and no change yet: nothing runs; the report says to make the fixes.
+* An `overrule` that leaves every blocking finding fixed or ruled away while the cycle is in `fixing` passes it at
+  the next `review` (`ended_by` `person`).
+* The break checker is not started when nothing changed. `changes.md` lists each shown line as `* <n> | text`
+  (changed) or `  <n> | text` (context), with deletions named by the line they followed; a finding outside the shown
+  lines is dropped.
+* `decide` may change a mark (fix to contest or back) while the cycle is still in `fixing`.

@@ -1,0 +1,149 @@
+"""What one review call works with, and the helpers every round shares.
+
+A Context holds the target's store, its text as the call found it, whether
+the automatic review hook started the call (its processes then run each wave
+at once, within the hook's time budget), and the lines the report gathers.
+"""
+
+import hashlib
+import json
+import os
+
+from fresheyes import run as run_lib
+from fresheyes import settings as settings_lib
+from fresheyes import state
+from fresheyes import states
+
+_SCHEMAS = os.path.join('fresheyes', 'schemas')
+
+
+def schema(step):
+    """Returns a step's answer schema."""
+    path = os.path.join(settings_lib.plugin_root(), _SCHEMAS,
+                        f'{step.replace("_", "-")}.json')
+    with open(path, encoding='utf-8') as handle:
+        return json.load(handle)
+
+
+def settings_hash(settings):
+    """Returns a short fingerprint of a cycle's settings."""
+    text = json.dumps(settings, sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def text_hash(text):
+    """Returns a fingerprint of a text."""
+    return hashlib.sha256((text or '').encode()).hexdigest()
+
+
+class Context:
+    """What one review call works with.
+
+    Attributes:
+        store: The target's Store.
+        work: The target's text as the call found it.
+        from_hook: Whether the automatic review hook started the call.
+        budget: A function returning whether one more wave of processes fits
+            the hook's time limit, or None.
+        notes, proposals, changes, dropped: Lines for the report and output.
+    """
+
+    def __init__(self, store, work, from_hook=False, budget=None):
+        self.store = store
+        self.work = work
+        self.from_hook = from_hook
+        self.budget = budget
+        self.request = (None, None)
+        self.notes = []
+        self.proposals = []
+        self.changes = []
+        self.dropped = []
+
+    def parallel(self, settings):
+        """Returns how many processes run at once: all of a wave at once
+        when the hook started the review (spec.md, Automatic review)."""
+        if self.from_hook:
+            if settings['parallel'] != settings['max_runs']:
+                note = ('the automatic review ran each wave of processes at '
+                        f'once (parallel {settings["parallel"]} is not used '
+                        'by the hook)')
+                if note not in self.notes:
+                    self.notes.append(note)
+            return settings['max_runs']
+        return settings['parallel']
+
+    def reread(self):
+        """Reads the target again; returns its text ('' if unreadable)."""
+        self.work = self.store.read_work() or ''
+        return self.work
+
+
+def run_jobs(context, jobs, settings, keep=None):
+    """Runs one wave of jobs, removing their run folders after.
+
+    Args:
+        context: The Context.
+        jobs: The jobs.
+        settings: The cycle's settings.
+        keep: Called with the outcomes before the folders are removed, to
+            read what a process left in its folder (the fixer's copy).
+
+    Returns:
+        The outcomes, or None when the hook's time budget has no room for
+        the wave (the round is then incomplete).
+    """
+    try:
+        if context.budget is not None and not context.budget():
+            context.notes.append('the hook\'s time limit had no room for '
+                                 'another wave of processes')
+            return None
+        outcomes = run_lib.run_all(jobs, settings,
+                                   context.store.project_root,
+                                   context.parallel(settings))
+        if keep is not None:
+            keep(outcomes)
+        return outcomes
+    finally:
+        for job in jobs:
+            run_lib.remove_run_folder(job.run_folder)
+
+
+def record(store, cycle, values, ended_by=None):
+    """Appends one round record to reviews.jsonl."""
+    entry = {'cycle': cycle['cycle'], 'round': cycle['round'],
+             'settings_hash': cycle['settings_hash'], 'fixed': [],
+             'not_fixed': [], 'failed_repairs': {}, 'change_findings': [],
+             'late_finds': [], 'state': cycle['state'],
+             'ended_by': ended_by, 'tokens': 0, 'time': state.now()}
+    entry.update(values)
+    store.append_record(entry)
+
+
+def incomplete(context, cycle, phase, causes, tokens=0, fixer_budget=False):
+    """A round that could not finish: its answers are discarded and the round
+    number does not move; incomplete_limit times in a row go to the person
+    (fixer_budget when each try was a fixer copy over max_lines).
+
+    Args:
+        context: The Context.
+        cycle: The cycle.
+        phase: What a rerun starts from: finding, fixing or checking.
+        causes: Lines saying what failed.
+        tokens: Tokens the failed round used.
+        fixer_budget: Whether this try failed on the fixer's size budget.
+    """
+    cycle['incomplete_tries'] += 1
+    cycle['incomplete_causes'].append('fixer_budget' if fixer_budget
+                                      else 'reviewers_failed')
+    cycle['resume'] = phase
+    context.notes.extend(f'incomplete: {cause}' for cause in causes)
+    if cycle['incomplete_tries'] >= cycle['settings']['incomplete_limit']:
+        tries = cycle['incomplete_causes'][-cycle['incomplete_tries']:]
+        reason = ('fixer_budget' if all(one == 'fixer_budget'
+                                        for one in tries)
+                  else 'reviewers_failed')
+        states.wait(cycle, reason, state.now())
+    else:
+        cycle['state'] = states.INCOMPLETE
+    context.store.write_cycle(cycle)
+    record(context.store, cycle, {'tokens': tokens})
