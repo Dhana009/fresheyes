@@ -1,0 +1,13 @@
+fresheyes
+Copyright (c) 2026 Dhana009
+
+This product is built on the Elephant-Goldfish Model by Google
+(https://github.com/google/elephant-goldfish-model), licensed under the
+Apache License, Version 2.0. The Elephant-Goldfish Model is not an officially
+supported Google product.
+
+fresheyes plugs into plugboard, which is built on claude-mods by Plagemes
+(https://github.com/Plagemes/claude-mods), licensed under the MIT License.
+
+The excerpts under knowledge/references/ and knowledge/research/sources/ keep
+their own licences and credits; knowledge/references/LICENSES.md lists each one.
