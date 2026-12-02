@@ -121,9 +121,9 @@ def step_prompt(step):
 
 def fixer_budget(lines, settings, more_room):
     """Returns the fixer's max_lines: the copy's lines plus the larger of 5
-    and lines x fixer_growth rounded up, that room doubled per more_room."""
+    and lines x fixer_growth rounded up, the whole doubled per more_room."""
     room = max(5, math.ceil(lines * settings['fixer_growth']))
-    return lines + room * (2 ** more_room)
+    return (lines + room) * (2 ** more_room)
 
 
 def _bar(cycle):

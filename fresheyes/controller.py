@@ -32,6 +32,7 @@ from fresheyes import settings as settings_lib
 from fresheyes import state
 from fresheyes import states
 from fresheyes import store as store_lib
+from fresheyes import userconfig
 
 PASSED = states.PASSED
 CLOSED = states.CLOSED
@@ -131,7 +132,8 @@ def _notify_move(store, before, out):
     if out['state'] == WAITING:
         notices.add(store.project_root, store.target,
                     f'fresheyes: {store.target} waits for you',
-                    f'{out["waiting_for"]}: fresheyes status {store.target}')
+                    f'{out["waiting_for"]}: {userconfig.bin_command()} status '
+                    f'{store.target}')
     elif out['state'] == PASSED and out['warnings']:
         notices.add(store.project_root, store.target,
                     f'fresheyes: {store.target} passed with a warning',
@@ -352,9 +354,9 @@ def advance(context, cycle):
                                      phase == FINDING):
         discovery.run(context, cycle)
     elif cycle['state'] == FIXING and phase == FIXING:
-        _fixing(context, cycle)
+        cycle = _fixing(context, cycle)
     elif cycle['state'] in (FIXING, INCOMPLETE):
-        _fix_then_check(context, cycle, phase)
+        cycle = _fix_then_check(context, cycle, phase)
     return output(context, cycle)
 
 
@@ -363,8 +365,10 @@ def _new_work(context, cycle):
     store = context.store
     left = store.read_copy(cycle['cycle'], cycle['round']) or ''
     if cycle.get('left_hash') == context_lib.text_hash(context.work):
-        return None
-    if cycle.get('left_hash') != context_lib.text_hash(left):
+        # Unchanged since the cycle left it (the fixer's write-back
+        # included): only the rewrite_share measure applies.
+        left_text = context.work
+    elif cycle.get('left_hash') != context_lib.text_hash(left):
         left_text = store.read_file(cycle['cycle'], 'fixer-copy.md') or left
     else:
         left_text = left
@@ -393,7 +397,11 @@ def _rewritten(context, cycle, why):
 
 def _fixing(context, cycle):
     """fixing: nothing while a finding is unmarked; the person when only
-    contests are left; else the fix and a checking round."""
+    contests are left; else the fix and a checking round.
+
+    Returns:
+        The cycle the call ends in (a new one when the fix was a rewrite).
+    """
     store = context.store
     findings = store.read_list(cycle['cycle'])
     if states.all_done(findings):
@@ -401,36 +409,42 @@ def _fixing(context, cycle):
         cycle['ended_by'] = 'person'
         store.write_cycle(cycle)
         context_lib.record(store, cycle, {}, ended_by='person')
-        return
+        return cycle
     if any(f['status'] == 'open' for f in findings):
-        return
+        return cycle
     if not any(f['status'] == 'marked_fix' for f in findings):
         states.wait(cycle, 'contests', state.now())
         store.write_cycle(cycle)
         context_lib.record(store, cycle, {})
-        return
-    _fix_then_check(context, cycle, FIXING)
+        return cycle
+    return _fix_then_check(context, cycle, FIXING)
 
 
 def _fix_then_check(context, cycle, phase):
-    """Makes the fix (fresh fixer) or takes the author's, then checks."""
+    """Makes the fix (fresh fixer) or takes the author's, then checks.
+
+    Returns:
+        The cycle the call ends in: a new one when the fixer's write-back
+        was new work (the rewrite row), else this one.
+    """
     store = context.store
     findings = store.read_list(cycle['cycle'])
     if phase == FIXING:
         if cycle['settings']['fixer'] == 'fresh':
             if not fixing.run(context, cycle, findings):
-                return
+                return cycle
             why = _new_work(context, cycle)
             if why:
                 cycle = _rewritten(context, cycle, why)
                 if cycle['state'] == FINDING:
                     discovery.run(context, cycle)
-                return
+                return cycle
         elif context_lib.text_hash(context.work) == cycle.get('left_hash'):
             context.notes.append('make the fixes marked fix in the target, '
                                  'then run review again')
-            return
+            return cycle
     checking.run(context, cycle, findings, cause_step=cause.run)
+    return cycle
 
 
 def decide(project_root, target, finding_id, mark, evidence=None, cwd=None):
@@ -441,7 +455,8 @@ def decide(project_root, target, finding_id, mark, evidence=None, cwd=None):
 
     Raises:
         ReviewError: no such finding, a cycle not in fixing, a contest
-            without evidence, or a held lock.
+            without evidence, a contest on an upheld finding, or a held
+            lock.
     """
     try:
         name = project.target(project_root, target, cwd)
@@ -465,6 +480,9 @@ def decide(project_root, target, finding_id, mark, evidence=None, cwd=None):
                                                          'contested'):
             raise ReviewError(f'{finding_id} is not an open finding of '
                               f'{name}')
+        if mark == 'contest' and finding.get('upheld'):
+            raise ReviewError(f'{finding_id}: the person upheld it, so the '
+                              'contest is lost; mark it fix')
         finding['status'] = 'marked_fix' if mark == 'fix' else 'contested'
         entry = {'finding': finding_id, 'mark': mark}
         if mark == 'contest':

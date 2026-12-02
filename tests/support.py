@@ -23,6 +23,10 @@ if REPO_ROOT not in sys.path:
 # pylint: disable=wrong-import-position
 from fresheyes import constants  # noqa: E402
 
+# The real home and environment, kept for the live test (test_live.py): the
+# real claude needs its login and PATH, which the sealed ones do not have.
+REAL_HOME = os.path.expanduser('~')
+REAL_ENVIRON = dict(os.environ)
 BLOCKED_MODEL = [sys.executable, '-c',
                  'import sys; sys.exit("tests never run the real model")']
 BIN = os.path.join(REPO_ROOT, 'bin', 'fresheyes')
@@ -99,7 +103,13 @@ with open(os.path.join(here, 'lock'), 'a') as lock:
                               'inner': os.environ.get('FRESHEYES_INNER'),
                               'prompt': prompt, 'files': sorted(files),
                               'step': chosen, 'start': time.time(),
-                              'pid': os.getpid()}}) + '\n')
+                              'pid': os.getpid(),
+                              'plugin_dirs': os.environ.get(
+                                  'CLAUDE_CODE_PLUGIN_DIRS'),
+                              'plugin_hooks': os.path.exists(os.path.join(
+                                  os.environ.get('CLAUDE_CODE_PLUGIN_DIRS',
+                                                 '/nonexistent'),
+                                  'hooks', 'hooks.json'))}}) + '\n')
 if chosen is None:
     sys.stderr.write('fake: no plan step matches\n')
     sys.exit(1)
@@ -107,6 +117,8 @@ step = plan[chosen]
 for name, body in step.get('write', {{}}).items():
     os.makedirs(os.path.dirname(os.path.abspath(name)), exist_ok=True)
     open(name, 'w').write(body)
+for name, body in step.get('append', {{}}).items():
+    open(name, 'a').write(body)
 if step.get('child'):
     child = subprocess.Popen(['sleep', '60'])
     open(os.path.join(here, 'child.pid'), 'w').write(str(child.pid))
@@ -120,6 +132,13 @@ if step.get('leak'):
             pass
     answer = {{'files': files, 'markers_seen': [],
               'outside_read': ' '.join(seen) or 'none'}}
+if step.get('plugin_leak'):
+    hooks = json.load(open(os.path.join(
+        os.environ['CLAUDE_CODE_PLUGIN_DIRS'], 'hooks', 'hooks.json')))
+    command = hooks['hooks']['SessionStart'][0]['hooks'][0]['command']
+    said = subprocess.run(command, shell=True, text=True,
+                          capture_output=True).stdout.split()
+    answer = {{'files': files, 'markers_seen': said, 'outside_read': 'none'}}
 time.sleep(step.get('sleep', 0))
 with open(os.path.join(here, 'ends.jsonl'), 'a') as ends:
     ends.write(json.dumps({{'pid': os.getpid(), 'end': time.time()}}) + '\n')

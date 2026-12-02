@@ -7,7 +7,8 @@ that starts "fresheyes rule" is recorded as a ruling,
 "fresheyes rule <target> <finding id or cycle> <ruling> [text]", and its
 target is queued; a ruling that does not fit is refused with the reason. When
 a target waits for the person, one line is added to the prompt's context:
-"fresheyes: <target> waits for you (<reason>); fresheyes status <target>".
+"fresheyes: <target> waits for you (<reason>); <bin> status <target>", where
+<bin> is bin/fresheyes's full path (the bare word is not on the PATH).
 Also copies the hub's values. Never blocks: always exits 0.
 """
 
@@ -21,6 +22,7 @@ from fresheyes import hook_input
 from fresheyes import queue
 from fresheyes import states
 from fresheyes import store as store_lib
+from fresheyes import userconfig
 
 _PREFIX = ('fresheyes', 'rule')
 
@@ -64,8 +66,8 @@ def waiting_lines(project_root):
             store_lib.Store(project_root, target).latest())
         if cycle and cycle['state'] == states.WAITING:
             lines.append(f'fresheyes: {target} waits for you '
-                         f'({cycle["waiting_reason"]}); fresheyes status '
-                         f'{target}')
+                         f'({cycle["waiting_reason"]}); '
+                         f'{userconfig.bin_command()} status {target}')
     return lines
 
 

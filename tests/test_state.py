@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import sys
 import unittest
 
 import support
@@ -53,6 +54,34 @@ class StateTest(unittest.TestCase):
         self.assertEqual(state.read_text(path), str(os.getpid()))
         state.free_lock(path)
         self.assertFalse(os.path.exists(path))
+
+    def test_lock_being_written_is_not_taken(self):
+        """Harm: two reviews of one target at once, when a second reads the
+        first's lock before its pid is in it (an empty lock read as pid 0)."""
+        folder = os.path.join(self.project, 't')
+        path = state.take_lock(folder)
+        self.addCleanup(state.free_lock, path)
+        with open(path, 'w', encoding='utf-8'):
+            pass  # empty, as between the take and the pid
+        self.assertIsNone(state.take_lock(folder))
+
+    def test_stale_lock_is_taken_by_one_process_only(self):
+        """Harm: two reviews of one target at once, both taking the lock a
+        crashed run left."""
+        folder = os.path.join(self.project, 't')
+        gone = subprocess.Popen(['true'])
+        gone.wait()
+        state.write_text(os.path.join(folder, 'lock'), str(gone.pid))
+        script = ('import sys, time; from fresheyes import state; '
+                  'path = state.take_lock(sys.argv[1]); '
+                  'print("took" if path else "refused", flush=True); '
+                  'time.sleep(1.5); state.free_lock(path)')
+        env = dict(os.environ, PYTHONPATH=support.REPO_ROOT)
+        racers = [subprocess.Popen([sys.executable, '-c', script, folder],
+                                   stdout=subprocess.PIPE, text=True,
+                                   env=env) for _ in range(8)]
+        said = [racer.communicate()[0].strip() for racer in racers]
+        self.assertEqual(said.count('took'), 1, said)
 
 
 if __name__ == '__main__':

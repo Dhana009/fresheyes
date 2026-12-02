@@ -8,6 +8,8 @@ chat line mask every secret_patterns match.
 
 import re
 
+from fresheyes import userconfig
+
 _MASK = '[masked]'
 
 
@@ -131,7 +133,11 @@ def chat_line(target, cycle, output, settings):
                  f'{output["round"]})')
     if output.get('unmarked'):
         parts.append(f'mark {len(output["unmarked"])} finding(s): '
-                     f'fresheyes decide {target} <id> fix|contest')
+                     f'{userconfig.bin_command()} decide {target} <id> '
+                     'fix|contest')
+        if cycle['settings'].get('fixer') == 'fresh':
+            parts.append('do not edit the work yourself: mark each finding '
+                         'fix or contest, and a fresh fixer makes the fixes')
     elif output.get('open'):
         parts.append(f'{len(output["open"])} open')
     if output.get('waiting_for'):

@@ -45,6 +45,22 @@ class SelfCheckTest(unittest.TestCase):
         self.assertIn('claude_md', result['reason'])
         self.assertIn('beside', result['reason'])
 
+    def test_plugin_hook_marker_is_placed_removed_and_caught(self):
+        """Harm: a reviewer hearing the author's session through a plugin's
+        SessionStart hook (Claude Code hands a session's plugins to the
+        processes it starts), unnoticed because no marker came that way."""
+        fake = support.FakeModel()
+        settings = self.load(fake)
+        fake.plan([support.reply(_CLEAN)])
+        self.assertTrue(selfcheck.run_check(settings, self.project)['passed'])
+        call = fake.calls()[-1]
+        self.assertTrue(call['plugin_hooks'], call['plugin_dirs'])
+        self.assertFalse(os.path.exists(call['plugin_dirs']))
+        fake.plan([{'plugin_leak': True}])
+        result = selfcheck.run_check(settings, self.project)
+        self.assertFalse(result['passed'])
+        self.assertEqual(result['reason'], 'markers seen: plugin_hook')
+
     def test_hook_marker_is_never_written_whole(self):
         """Harm: the self-check failing because the reviewer read the hook's
         own file, not its output."""
@@ -57,6 +73,9 @@ class SelfCheckTest(unittest.TestCase):
         done = subprocess.run(command['command'], shell=True, text=True,
                               capture_output=True, check=True)
         self.assertEqual(done.stdout.strip(), markers['hook'])
+        plugin = state.read_text(os.path.join(selfcheck.plugin_folder(root),
+                                              'hooks', 'hooks.json'))
+        self.assertNotIn(markers['plugin_hook'], plugin)
 
     def test_claude_older_than_2_1_332_is_refused(self):
         """Harm: every round failing silently on a claude without the

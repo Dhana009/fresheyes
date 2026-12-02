@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import time
 import unittest
 
@@ -177,6 +178,49 @@ class RunTest(unittest.TestCase):
         self.assertIn('above the cap', outcome.error)
         self.assertEqual(self.fake.calls(), [])
 
+
+    def test_run_folder_made_later_is_denied(self):
+        """Harm: a reviewer reading the copies of another review or session
+        whose run folder was made after its deny list."""
+        mine = run.make_run_folder()
+        self.addCleanup(run.remove_run_folder, mine)
+        deny = run.scope_rules(self.project, None, mine)['permissions']['deny']
+        later = run.make_run_folder()
+        self.addCleanup(run.remove_run_folder, later)
+        prompt = later + '.prompt.md'
+        self.assertTrue(_denied(deny, os.path.join(later, 'docs', 'r.md')))
+        self.assertTrue(_denied(deny, later))
+        self.assertTrue(_denied(deny, prompt))
+        self.assertTrue(_denied(deny, os.path.join(
+            state.runs_root(), 'run-old1234', 'x.md')))
+        self.assertFalse(_denied(deny, os.path.join(mine, 'docs', 'r.md')))
+        self.assertFalse(_denied(deny, mine))
+        self.assertLess(len(deny), 5000)
+
+
+def _denied(deny, path):
+    """Returns whether a Read deny rule names path (gitignore globs: * within
+    one name, ** across names)."""
+    for rule in deny:
+        if not rule.startswith('Read(/'):
+            continue
+        pattern = rule[len('Read(/'):-1]
+        regex = ''
+        index = 0
+        while index < len(pattern):
+            if pattern.startswith('**', index):
+                regex += '.*'
+                index += 2
+            elif pattern[index] == '*':
+                regex += '[^/]*'
+                index += 1
+            else:
+                regex += re.escape(pattern[index])
+                index += 1
+        if re.fullmatch(regex, os.path.realpath(path) if os.path.exists(path)
+                        else path):
+            return True
+    return False
 
 if __name__ == '__main__':
     unittest.main()

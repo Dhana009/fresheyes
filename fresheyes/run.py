@@ -21,12 +21,13 @@ import concurrent.futures
 import dataclasses
 import json
 import os
+import secrets
 import shlex
 import shutil
 import signal
+import string
 import subprocess
 import sys
-import tempfile
 import threading
 from typing import Optional
 
@@ -36,6 +37,12 @@ from fresheyes import settings as settings_lib
 from fresheyes import state
 
 _RESULT_KEY = 'structured_output'
+# Run folder names: random hex (make_run_folder); a name made by anything
+# else in <tmp>/fresheyes-runs/ starts with one of _FIRST_CHARS. Lowercase
+# only: a case-blind file system must not let 'A*' name our own 'a...'.
+_NAME_BYTES = 8
+_HEX = '0123456789abcdef'
+_FIRST_CHARS = string.ascii_lowercase + string.digits + '._-'
 _SCOPE_NAME = 'scope.json'
 _ERROR_EXCERPT = 300
 _END_SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
@@ -57,6 +64,11 @@ class Job:
         perspective: The discovery perspective, for per-perspective settings.
         edit_path: The run-folder-relative path the fixer may edit, or None.
         label: A name for the report (which process this was).
+        edit_text: The text the fixer's copy starts from; written again
+            before every try, so a retry never starts from a failed try's
+            half-edited copy. None: left as it is.
+        env: Variables added to the process's environment (the
+            self-check's plugin marker), or None.
     """
     step: str
     card: dict
@@ -66,6 +78,8 @@ class Job:
     perspective: Optional[str] = None
     edit_path: Optional[str] = None
     label: str = ''
+    edit_text: Optional[str] = None
+    env: Optional[dict] = None
 
 
 @dataclasses.dataclass
@@ -106,11 +120,45 @@ def check_effort(effort):
                          f'{constants.EFFORT_CAP!r}')
 
 
-def make_run_folder(prefix='run-'):
-    """Returns a new, empty run folder under <tmp>/fresheyes-runs/."""
+def make_run_folder():
+    """Returns a new, empty run folder under <tmp>/fresheyes-runs/.
+
+    Its name is 16 lowercase hex digits, as is every run folder's, so the
+    deny list can name every run folder made later beside it
+    (later_patterns()).
+    """
     root = state.runs_root()
     os.makedirs(root, exist_ok=True)
-    return os.path.realpath(tempfile.mkdtemp(prefix=prefix, dir=root))
+    while True:
+        path = os.path.join(root, secrets.token_hex(_NAME_BYTES))
+        try:
+            os.mkdir(path, 0o700)
+        except FileExistsError:
+            continue
+        return os.path.realpath(path)
+
+
+def later_patterns(run_folder):
+    """Returns glob patterns naming every run folder that may be made later
+    beside this one, but never this one.
+
+    beside_paths() names only what exists when the process starts; another
+    review or session can make a run folder after that. Every run folder's
+    name is hex (make_run_folder()), so for each place in this folder's name
+    a pattern names the names that differ from it first there: any other
+    first character, then any other hex digit.
+    """
+    root = os.path.realpath(state.runs_root())
+    real = os.path.realpath(run_folder)
+    if not real.startswith(root + os.sep):
+        return []
+    name = real[len(root) + 1:].split(os.sep)[0]
+    patterns = []
+    for index, char in enumerate(name):
+        chars = _FIRST_CHARS if index == 0 else _HEX
+        patterns.extend(f'{root}/{name[:index]}{other}*' for other in chars
+                        if other != char)
+    return patterns
 
 
 def remove_run_folder(folder):
@@ -178,7 +226,8 @@ def scope_rules(project_root, edit_path=None, run_folder=None):
 
     Read tools ask no permission, inside the working folder or out of it, so
     the bound is a deny list: no reads of the project folder, the home
-    folder, or anything beside the run folder's path (beside_paths()); no
+    folder, anything beside the run folder's path (beside_paths()), or any
+    run folder made after it (later_patterns()); no
     edits or writes in the project or the home folder. The fixer may edit
     its one copy, and nothing else.
 
@@ -198,7 +247,7 @@ def scope_rules(project_root, edit_path=None, run_folder=None):
         for tool in ('Read', 'Edit', 'Write'):
             deny.append(f'{tool}(/{folder}/**)')
     if run_folder:
-        for path in beside_paths(run_folder):
+        for path in beside_paths(run_folder) + later_patterns(run_folder):
             deny.extend(_read_rules(path))
     if len(deny) > constants.MAX_DENY_RULES:
         raise ValueError(f'{len(deny)} paths beside the run folder '
@@ -308,6 +357,7 @@ def run_one(job, settings, project_root):
     try:
         words = command(job, settings, project_root)
         env = dict(os.environ)
+        env.update(job.env or {})
         env[constants.INNER_ENV] = constants.INNER_VALUE
         process = subprocess.Popen(  # pylint: disable=consider-using-with
             words, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -375,6 +425,8 @@ def run_with_retries(job, settings, project_root, fits=None):
         if attempt > 1 and fits is not None and not fits():
             outcome.error = f'{outcome.error}; no time left for a retry'
             break
+        if job.edit_path and job.edit_text is not None:
+            copy_text(job.run_folder, job.edit_path, job.edit_text)
         outcome = run_one(job, settings, project_root)
         used += outcome.tokens
         outcome.tries = attempt

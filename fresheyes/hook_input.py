@@ -6,9 +6,9 @@ hub's values (userconfig.py) so bin/fresheyes run by the session sees them.
 """
 
 import json
-import os
 
 from fresheyes import constants
+from fresheyes import project
 from fresheyes import userconfig
 
 
@@ -27,9 +27,9 @@ def read(raw):
 
 
 def project_root(data, environ):
-    """Returns the project root: CLAUDE_PROJECT_DIR, else the input's cwd."""
-    return os.path.realpath(environ.get(constants.PROJECT_DIR_ENV) or
-                            data.get('cwd') or os.getcwd())
+    """Returns the project root by the front door's own rule (project.root):
+    the git top folder of CLAUDE_PROJECT_DIR, else of the input's cwd."""
+    return project.root(environ, data.get('cwd'))
 
 
 def refresh_hub(environ):

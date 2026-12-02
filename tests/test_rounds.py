@@ -282,7 +282,7 @@ class RoundsTest(unittest.TestCase):
         s.fake.plan([fixer(long), fix_check({ONE: 'fixed', TWO: 'fixed'}),
                      break_check()])
         out, _ = s.review()
-        self.assertEqual(s.cards(scenario.FIXER)[-1]['stop']['max_lines'], 21)
+        self.assertEqual(s.cards(scenario.FIXER)[-1]['stop']['max_lines'], 32)
         self.assertEqual(out['state'], 'passed')
 
     def test_a_ten_line_copy_has_at_least_five_lines_of_room(self):
@@ -290,7 +290,82 @@ class RoundsTest(unittest.TestCase):
         settings = {'fixer_growth': 0.1}
         self.assertEqual(cards.fixer_budget(10, settings, 0), 15)
         self.assertEqual(cards.fixer_budget(100, settings, 0), 110)
-        self.assertEqual(cards.fixer_budget(10, settings, 1), 20)
+        self.assertEqual(cards.fixer_budget(10, settings, 1), 30)
+
+    def test_more_room_doubles_the_whole_max_lines(self):
+        """Harm: a more_room ruling that adds only a few lines, so a fix
+        that needs room still has no way out."""
+        settings = {'fixer_growth': 0.1}
+        self.assertEqual(cards.fixer_budget(100, settings, 0), 110)
+        self.assertEqual(cards.fixer_budget(100, settings, 1), 220)
+        self.assertEqual(cards.fixer_budget(100, settings, 2), 440)
+
+    def test_fixer_that_replaces_most_lines_ends_the_cycle_rewritten(self):
+        """Harm: a fixer that rewrites the whole work passing on fix checks
+        alone, its new text never discovered."""
+        s = _fixing(self)
+        mark_all(s)
+        other = ''.join(f'Line {n} of a new text.\n' for n in range(1, 12))
+        s.fake.plan([fixer(other, [ONE, TWO]),
+                     fix_check({ONE: 'fixed', TWO: 'fixed'}), break_check(),
+                     clean('intent'), step('ears', discovery({}))])
+        out, _ = s.review()
+        self.assertEqual(s.read(), other)
+        self.assertEqual(s.store.read_cycle(1)['ended_by'], 'rewritten')
+        self.assertEqual(out['cycle'], 2)
+        self.assertEqual(s.cards(scenario.FIX_CHECK), [])
+        self.assertEqual(len(s.cards('the ears checklist')), 2)
+
+    def test_retried_fixer_starts_from_the_work_not_the_failed_try(self):
+        """Harm: a failed try's half-edit written to the target by the next
+        try."""
+        s = _fixing(self, retries=1)
+        mark_all(s)
+        s.fake.plan([dict(fixer('HALF-EDITED\n'), exit=1),
+                     dict(fixer('', [ONE, TWO]), write={},
+                          append={TARGET: 'x\n'}),
+                     fix_check({ONE: 'fixed', TWO: 'fixed'}), break_check()])
+        out, _ = s.review()
+        self.assertEqual(s.read(), scenario.WORK + 'x\n')
+        self.assertEqual(out['state'], 'passed')
+
+    def test_late_blocker_warning_leads_the_chat_line_and_report(self):
+        """Harm: a late Blocker passed in silence, its warning buried below
+        the state."""
+        s = _fixing(self)
+        mark_all(s)
+        late = finding('Blocker', 'Save a file and tell the person it saved',
+                       5)
+        late['item'] = 'intent.need'
+        s.fake.plan([fixer(FIXED), fix_check({ONE: 'fixed', TWO: 'fixed'}),
+                     break_check([late])])
+        out, _ = s.review()
+        self.assertTrue(out['line'].startswith(
+            'fresheyes: WARNING: a late find of Blocker severity'), out['line'])
+        body = s.report().split('\n', 2)[2]
+        self.assertTrue(body.startswith(
+            '**Warning:** a late find of Blocker severity'), body[:200])
+
+    def test_late_find_is_not_carried_into_the_next_cycle(self):
+        """Harm: moving goalposts: a late find from one cycle blocking or
+        warning in the next."""
+        s = _fixing(self)
+        mark_all(s)
+        late = finding('Blocker', 'Save a file and tell the person it saved',
+                       5)
+        late['item'] = 'intent.need'
+        s.fake.plan([fixer(FIXED), fix_check({ONE: 'fixed', TWO: 'fixed'}),
+                     break_check([late])])
+        out, _ = s.review()
+        self.assertEqual((out['state'], out['late_finds']), ('passed', 1))
+        s.write(FIXED + '4. The system shall log each save.\n')
+        s.fake.plan([clean('intent'), step('ears', discovery({}))])
+        out, code = s.review()
+        self.assertEqual((out['cycle'], out['state'], code), (2, 'passed', 0))
+        self.assertEqual((out['late_finds'], out['warnings']), (0, []))
+        self.assertEqual(s.cycle()['late'], [])
+        self.assertNotIn('c1-r2-late-1', s.report())
+        self.assertNotIn('c1-r2-late-1', [f['id'] for f in s.findings()])
 
     def test_fix_checks_are_grouped_within_max_runs(self):
         """Harm: a round starting more processes than max_runs."""

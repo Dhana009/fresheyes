@@ -65,6 +65,7 @@ def run(context, cycle, findings):
     before = _snapshot(folder, {store.target, 'scope.json'})
     job = run_lib.Job(
         step='fixer', edit_path=store.target, label='fixer',
+        edit_text=started_from,
         card=cards.fixer(store.target, marked, cycle, settings, knowledge,
                          max_lines, proposals_for(store, cycle,
                                                   {f['id'] for f in marked})),

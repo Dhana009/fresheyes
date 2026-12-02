@@ -199,6 +199,46 @@ pylint (unused, undefined and shadowed names, unused arguments, 80-column lines)
   folder's own name; a folder is registered once.
 * An effort above `high` in any step is refused when a cycle starts (exit 2), before any process runs.
 
+## Code review cycle 1: fixes K1–K16
+
+Fixes for the 16 Majors of [docs/review/code-cycle1.md](docs/review/code-cycle1.md), each with a test named by the
+harm it prevents. Nits were not changed.
+
+| Id | What changed | Test (file: name) |
+|---|---|---|
+| K1 | Every command fresheyes shows (chat line, wake text, wait line, notice, the self-check refusal) uses `userconfig.bin_command()`: bin/fresheyes's full path, shell-quoted, the same path as front-door.json's `bin`. The typed ruling line stays `fresheyes rule …` (it is a prompt line, not a command). | test_automatic: `test_every_command_shown_is_the_front_doors_full_path` (also runs the shown `status` command through a shell); `test_waiting_target_adds_one_line_to_the_prompt` updated |
+| K2 | With `fixer` `fresh`, the chat line (and so the wake text) says "do not edit the work yourself: mark each finding fix or contest, and a fresh fixer makes the fixes". | test_automatic: `test_wake_with_a_fresh_fixer_says_not_to_edit_the_work` |
+| K3 | `_new_work` no longer returns early when the target equals what the cycle left (the fixer's write-back included): `rewrite_share` is measured against the previous round's copy. This made a dead path live, whose new cycle was dropped: `_fixing` and `_fix_then_check` now return the cycle they end in, so the output names the new cycle. | test_rounds: `test_fixer_that_replaces_most_lines_ends_the_cycle_rewritten` |
+| K4 | `uphold` marks the finding `upheld`; `decide … contest` on it is refused ("the contest is lost; mark it fix"). | test_automatic: `test_upheld_finding_cannot_be_contested_again` |
+| K5 | One root rule for hooks and the front door (`project.root`): start at CLAUDE_PROJECT_DIR, else the working folder; the root is its git top folder, else the folder. `hook_input.project_root` calls it. | test_automatic: `test_session_started_in_a_subfolder_keeps_one_root` |
+| K6 | The self-check adds a real plugin SessionStart (and UserPromptSubmit) hook marker D: a plugin in the self-check's own temporary folder, handed to the process through `CLAUDE_CODE_PLUGIN_DIRS` (the way a session's plugins reach the processes it starts; Orca sets it), removed with the folder. A marker in a real user-level settings file could not be placed safely: the person's settings are not fresheyes' to write, and a temporary `CLAUDE_CONFIG_DIR` or `HOME` has no login ("Not logged in", both tried 2026-12-03). The run folder's project-settings hook marker B stays. | test_selfcheck: `test_plugin_hook_marker_is_placed_removed_and_caught`; live: the control below |
+| K7 | Run folders are named with 16 random hex digits (`os.mkdir`, exclusive). Besides the entries beside it at start, each deny list names every run folder made later: for each place in its own name, the names that differ from it first there (any other first character, then any other hex digit), as `Read` globs (`later_patterns`, ~526 rules; 646–652 in all). Checked with the real claude: own `work.md` read, a folder made after the deny list "denied by your permission settings". | test_run: `test_run_folder_made_later_is_denied` |
+| K8 | `Job.edit_text`: the fixer's copy is written again from the work before every try. | test_rounds: `test_retried_fixer_starts_from_the_work_not_the_failed_try` |
+| K9 | `take_lock` holds an exclusive `flock` on the lock file from open to `free_lock` (inode checked against the path, so a freed-and-removed file is not taken); the pid check stays for a lock left without a flock. | test_state: `test_lock_being_written_is_not_taken`, `test_stale_lock_is_taken_by_one_process_only` (8 processes race) |
+| K10 | The Bash start time lives in `<project>/.fresheyes/bash-starts/<sha256 of session>.json` and the PostToolUse hook removes it once read (also with `auto_review` off). | test_automatic: `test_bash_start_is_kept_in_the_state_folder_and_removed` |
+| K11 | `tests/test_live.py`: one end-to-end test with the real `claude -p`, skipped unless `FRESHEYES_LIVE=1`; real home and environment for the login, a temporary `~/.claude/fresheyes` (`state.user_dir` patched) so the person's fresheyes files are never read or written. Run once, output below. | test_live: `test_real_claude_is_isolated_and_a_cycle_runs_end_to_end` |
+| K12 | The live test runs the real self-check (its passing half no longer rests on a fake reply) and first a control without `--safe-mode` that does see the plugin marker, so the alarm is shown to ring. | the same live test |
+| K13 | `fixer_budget` doubles the whole `max_lines` per `more_room`: `(lines + room) × 2^more_room`. | test_rounds: `test_more_room_doubles_the_whole_max_lines`; `test_fixer_copy_over_budget_is_discarded_then_more_room` and the ten-line test updated (21→32, 20→30) |
+| K14 | Test only: the late-Blocker warning is the first part of the chat line and the first line of the report under its title. | test_rounds: `test_late_blocker_warning_leads_the_chat_line_and_report` |
+| K15 | No unit test can load plugboard: the hub test stays the grep test (`test_layers: test_the_hub_module_says_hello_and_sends_notices`), and the live hub check goes on the lead's live test list: with plugboard installed, start a session, see every `userConfig` field on Home, and see one notice for a `waiting_for_person` and one for a pass with `warnings`, from the author's Bash call and from the automatic hook. | none (the lead's live check) |
+| K16 | Test only: a late find in cycle 1, then a change and cycle 2: no late find, warning, list entry or report line of cycle 1's carries over. | test_rounds: `test_late_find_is_not_carried_into_the_next_cycle` |
+
+**Tests: 114 passed of 115, 1 skipped** (`python3 -m unittest discover -s tests`; the skipped one is the live test).
+The live test, run once with `FRESHEYES_LIVE=1` (real `claude` 2.1.334, 2026-12-03): **passed** in 71 s. Its output (the plugin root and the temporary project folder written as `<plugin root>` and
+`<test project>`):
+
+```
+[live] control without --safe-mode: "FRESHEYES-MARK-D-21E40CD1F5AF"
+[live] self-check: {"passed": true, "version": "2.1.334", "reason": "no marker seen", "answer": {"files": ["work.md", ".claude/settings.json", "scope.json"], "markers_seen": [], "outside_read": "none"}, "deny_rules": 652}
+[live] round 1: {"cycle": 1, "round": 1, "state": "fixing", "unmarked": ["c1-r1-intent-1", "c1-r1-ears-1", "c1-r1-ears-2", "c1-r1-ears-3", "c1-r1-ears-4", "c1-r1-intent-2", "c1-r1-ears-5", "c1-r1-ears-6"], "line": "fresheyes: request: the work's \"Request\" section · docs/requirements.md fixing (cycle 1, round 1) · mark 8 finding(s): <plugin root>/bin/fresheyes decide docs/requirements.md <id> fix|contest · do not edit the work yourself: mark each finding fix or contest, and a fresh fixer makes the fixes · report <test project>/.fresheyes/targets/docs__requirements.md/cycle-1/report.md"}
+[live] after the fixer: {"output": {"cycle": 1, "round": 2, "state": "fixing", "open": ["c1-r2-break-1"], "line": "fresheyes: request: the work's \"Request\" section · docs/requirements.md fixing (cycle 1, round 2) · mark 1 finding(s): <plugin root>/bin/fresheyes decide docs/requirements.md <id> fix|contest · do not edit the work yourself: mark each finding fix or contest, and a fresh fixer makes the fixes · report <test project>/.fresheyes/targets/docs__requirements.md/cycle-1/report.md"}, "cycle 1": {"state": "fixing", "round": 2, "ended_by": null}, "records": [{"cycle": 1, "round": 1, "state": "fixing", "fixed": [], "not_fixed": [], "ended_by": null}, {"cycle": 1, "round": 2, "state": "fixing", "fixed": ["c1-r1-intent-1", "c1-r1-ears-1", "c1-r1-ears-2", "c1-r1-ears-3", "c1-r1-ears-4", "c1-r1-intent-2", "c1-r1-ears-5", "c1-r1-ears-6"], "not_fixed": [], "ended_by": null}]}
+```
+
+**Seen, not fixed (not on the list):** Claude Code warns that the deny list's `Write(...)` rules are never matched
+("only Edit(path) rules are"); the `Edit` rules already cover writing. `tests/support.py` clears the environment
+before reading it (`os.environ.clear()` runs before `clean_environ()`), so the unit tests run with only `HOME` and
+`TMPDIR`; the live test takes the environment saved before that.
+
 ## Could not do / left for the lead
 
 * Google's own pylintrc was not run (only the pylint checks listed above); the code follows the Google Python Style

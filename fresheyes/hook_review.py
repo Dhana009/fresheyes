@@ -20,6 +20,7 @@ from fresheyes import hook_input
 from fresheyes import queue
 from fresheyes import run as run_lib
 from fresheyes import settings as settings_lib
+from fresheyes import userconfig
 
 WAKE_EXIT = 2
 
@@ -35,7 +36,7 @@ def wake_text(out):
     """Returns the text that wakes the writer."""
     lines = [out['line']]
     if out.get('unmarked'):
-        lines.append('Mark each finding: fresheyes decide '
+        lines.append(f'Mark each finding: {userconfig.bin_command()} decide '
                      f'{out["target"]} <id> fix | contest --evidence "..."')
     if out.get('waiting_for'):
         lines.append('Tell the person in one line; they rule by typing '

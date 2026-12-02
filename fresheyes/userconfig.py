@@ -13,6 +13,7 @@ unset, so the hub's layer never resets what a registered plugin set.
 
 import json
 import os
+import shlex
 
 from fresheyes import constants
 from fresheyes import state
@@ -25,6 +26,14 @@ _FALSE = ('false', '0', 'no', 'off')
 def plugin_root():
     """Returns the plugin's root folder: the parent of this package."""
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def bin_command():
+    """Returns the front door as a session can run it: bin/fresheyes's full
+    path (front-door.json's "bin"), shell-quoted. The bare word fresheyes is
+    not on the session's PATH, so every command fresheyes shows uses this.
+    """
+    return shlex.quote(os.path.join(plugin_root(), 'bin', 'fresheyes'))
 
 
 def fields():

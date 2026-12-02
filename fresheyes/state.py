@@ -12,6 +12,7 @@ process cannot hold. Three places only:
 """
 
 import datetime
+import fcntl
 import json
 import os
 import posixpath
@@ -21,6 +22,8 @@ from fresheyes import constants
 
 _GITIGNORE = '*\n'
 _LOCK_NAME = 'lock'
+# Lock files this process holds: {path: open descriptor with its flock}.
+_HELD = {}
 
 
 def now():
@@ -166,39 +169,51 @@ def pid_alive(pid):
 def take_lock(folder):
     """Takes <folder>/lock for this process (spec.md, Errors).
 
-    A lock whose pid is gone is removed and taken.
+    One atomic take: the file is held with an exclusive flock from the
+    moment it is opened until free_lock(), so no other process can read it
+    half-written or take it at the same time, and the system lets go of it
+    when the holder dies. A lock file left by a process that is gone (no
+    flock, its pid not running) is taken over.
 
     Returns:
         The lock file's path, or None when a live process holds it.
     """
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, _LOCK_NAME)
-    for _ in range(2):
+    for _ in range(3):
+        descriptor = os.open(path, os.O_CREAT | os.O_RDWR, 0o644)
         try:
-            descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            try:
-                with open(path, encoding='utf-8') as existing:
-                    pid = int(existing.read().strip() or 0)
-            except (OSError, ValueError):
-                pid = 0
-            if pid and pid != os.getpid() and pid_alive(pid):
-                return None
-            try:
-                os.remove(path)
-            except OSError:
-                return None
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(descriptor)
+            return None
+        try:
+            same = os.fstat(descriptor).st_ino == os.stat(path).st_ino
+        except OSError:
+            same = False
+        if not same:  # freed and removed while we opened it: open again
+            os.close(descriptor)
             continue
-        with os.fdopen(descriptor, 'w', encoding='utf-8') as out:
-            out.write(str(os.getpid()))
+        text = os.read(descriptor, 64).decode('utf-8', 'replace').strip()
+        pid = int(text) if text.isdigit() else 0
+        if pid and pid != os.getpid() and pid_alive(pid):
+            os.close(descriptor)
+            return None
+        os.ftruncate(descriptor, 0)
+        os.lseek(descriptor, 0, os.SEEK_SET)
+        os.write(descriptor, str(os.getpid()).encode())
+        _HELD[path] = descriptor
         return path
     return None
 
 
 def free_lock(path):
-    """Frees a lock taken by take_lock()."""
+    """Frees a lock taken by take_lock(): removes the file, then lets go."""
     if path:
         try:
             os.remove(path)
         except OSError:
             pass
+        descriptor = _HELD.pop(path, None)
+        if descriptor is not None:
+            os.close(descriptor)

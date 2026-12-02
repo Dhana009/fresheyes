@@ -23,6 +23,7 @@ from fresheyes import hook_write_lock
 from fresheyes import queue
 from fresheyes import run as run_lib
 from fresheyes import state
+from fresheyes import userconfig
 
 ONE = 'c1-r1-ears-1'
 TWO = 'c1-r1-ears-2'
@@ -190,6 +191,83 @@ class AutomaticReviewTest(unittest.TestCase):
         self.assertEqual((out['state'], s.read()), ('passed', FIXED))
 
 
+class WakeTextTest(unittest.TestCase):
+    """What the woken writer is told it can run and must not do."""
+
+    def test_every_command_shown_is_the_front_doors_full_path(self):
+        """Harm: a woken session told to run `fresheyes decide`, which is
+        not on its PATH, so it can never record a mark."""
+        command = userconfig.bin_command()
+        self.assertTrue(os.access(os.path.join(support.REPO_ROOT, 'bin',
+                                               'fresheyes'), os.X_OK))
+        s = scenario.Scenario(self)
+        queue.add(s.project, TARGET, 'write')
+        s.fake.plan(round_one_two_findings())
+        text = hook_review.handle(_stop(s), _env())
+        self.assertIn(f'Mark each finding: {command} decide {TARGET}', text)
+        line = text.splitlines()[0]
+        self.assertIn(f'{command} decide {TARGET} <id> fix|contest', line)
+        self.assertNotRegex(text, r'(^|[\s:])fresheyes (decide|status)')
+        done = subprocess.run(f'{command} status {TARGET}', shell=True,
+                              cwd=s.project, env=dict(os.environ),
+                              text=True, capture_output=True, check=False)
+        self.assertEqual(json.loads(done.stdout)['state'], 'fixing')
+
+    def test_wake_with_a_fresh_fixer_says_not_to_edit_the_work(self):
+        """Harm: the woken writer fixing its own work, which reads as new
+        work and ends the cycle rewritten."""
+        s = scenario.Scenario(self)
+        queue.add(s.project, TARGET, 'write')
+        s.fake.plan(round_one_two_findings())
+        text = hook_review.handle(_stop(s), _env())
+        self.assertIn('do not edit the work yourself: mark each finding fix '
+                      'or contest, and a fresh fixer makes the fixes', text)
+        author = scenario.Scenario(self, fixer='author')
+        queue.add(author.project, TARGET, 'write')
+        author.fake.plan(round_one_two_findings())
+        self.assertNotIn('do not edit',
+                         hook_review.handle(_stop(author), _env()))
+
+    def test_bash_start_is_kept_in_the_state_folder_and_removed(self):
+        """Harm: fresheyes writing outside its three places, and leaving a
+        file behind for every Bash call."""
+        from fresheyes import hook_bash_start  # pylint: disable=import-outside-toplevel
+        s = scenario.Scenario(self)
+        event = {'tool_name': 'Bash', 'cwd': s.project, 'session_id': 'b2',
+                 'tool_input': {'command': 'true'}}
+        hook_bash_start.main(json.dumps(event), _env())
+        path = hook_bash_start.start_file(s.project, 'b2')
+        self.assertTrue(path.startswith(state.state_root(s.project) + os.sep))
+        self.assertTrue(os.path.exists(path))
+        hook_queue.main(json.dumps(event), _env())
+        self.assertFalse(os.path.exists(path))
+        self.assertFalse(os.path.exists(os.path.join(
+            os.environ['TMPDIR'], 'fresheyes-bash-starts')))
+
+
+class ProjectRootTest(unittest.TestCase):
+    """Hooks and the front door find one project root."""
+
+    def test_session_started_in_a_subfolder_keeps_one_root(self):
+        """Harm: a session started in a subfolder splitting the state, the
+        write lock guarding the wrong folder, rulings refused."""
+        top = support.new_project(self)
+        subprocess.run(['git', 'init', '-q'], cwd=top, check=True)
+        sub = os.path.join(top, 'docs')
+        os.makedirs(sub)
+        hook_env = dict(_env(), **{constants.PROJECT_DIR_ENV: sub})
+        from fresheyes import hook_input  # pylint: disable=import-outside-toplevel
+        from fresheyes import project  # pylint: disable=import-outside-toplevel
+        self.assertEqual(hook_input.project_root({'cwd': sub}, hook_env), top)
+        self.assertEqual(project.root(_env(), cwd=sub), top)
+        self.assertEqual(project.root(hook_env, cwd=top), top)
+        answer = hook_write_lock.decide({
+            'tool_name': 'Write', 'cwd': sub, 'tool_input': {
+                'file_path': os.path.join(top, '.fresheyes', 'x.json')}},
+            hook_env)
+        self.assertIsNotNone(answer)
+
+
 class CauseFinderTest(unittest.TestCase):
     """A repair that fails twice goes back to its cause."""
 
@@ -347,12 +425,28 @@ class RulingsTest(unittest.TestCase):
         self.assertIn('refused', self._prompt(
             failing, f'fresheyes rule {TARGET} cycle retry'))
 
+    def test_upheld_finding_cannot_be_contested_again(self):
+        """Harm: a contest the author never loses: after uphold, the same
+        contest sent back to the person for ever."""
+        s = self._contested()
+        self._prompt(s, f'fresheyes rule {TARGET} {ONE} uphold\n'
+                        f'fresheyes rule {TARGET} {TWO} overrule')
+        self.assertEqual(s.cycle()['state'], 'fixing')
+        with self.assertRaises(controller.ReviewError) as caught:
+            controller.decide(s.project, TARGET, ONE, 'contest', 'again',
+                              cwd=s.project)
+        self.assertIn('contest is lost', str(caught.exception))
+        out, _ = controller.decide(s.project, TARGET, ONE, 'fix',
+                                   cwd=s.project)
+        self.assertEqual(out['unmarked'], [])
+
     def test_waiting_target_adds_one_line_to_the_prompt(self):
         """Harm: a person never told a review waits for them."""
         s = self._contested()
         text = self._prompt(s, 'hello')
         self.assertEqual(text, f'fresheyes: {TARGET} waits for you '
-                               f'(contests); fresheyes status {TARGET}')
+                               f'(contests); {userconfig.bin_command()} '
+                               f'status {TARGET}')
 
     def test_person_timeout_closes_the_cycle_at_the_next_status(self):
         """Harm: a cycle open for ever."""

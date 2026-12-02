@@ -10,23 +10,22 @@ from fresheyes import state
 def root(environ=None, cwd=None):
     """Returns the project root, as a real path.
 
-    CLAUDE_PROJECT_DIR comes first (set for hooks); else the git top folder
-    of the working folder; else the working folder.
+    One rule for the hooks and the front door, so a session started in a
+    subfolder keeps one state folder: start at CLAUDE_PROJECT_DIR (set for
+    hooks), else the working folder; the root is that folder's git top
+    folder, else the folder itself.
     """
     environ = os.environ if environ is None else environ
-    cwd = cwd or os.getcwd()
-    named = environ.get(constants.PROJECT_DIR_ENV)
-    if named:
-        return os.path.realpath(named)
+    start = environ.get(constants.PROJECT_DIR_ENV) or cwd or os.getcwd()
     try:
         done = subprocess.run(['git', 'rev-parse', '--show-toplevel'],
-                              cwd=cwd, capture_output=True, text=True,
+                              cwd=start, capture_output=True, text=True,
                               timeout=10, check=False)
         if done.returncode == 0 and done.stdout.strip():
             return os.path.realpath(done.stdout.strip())
     except (OSError, subprocess.SubprocessError):
         pass
-    return os.path.realpath(cwd)
+    return os.path.realpath(start)
 
 
 def target(project_root, name, cwd=None):

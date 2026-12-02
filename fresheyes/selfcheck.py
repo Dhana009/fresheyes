@@ -1,8 +1,10 @@
 """The self-check: is a process fresheyes starts really fresh? (spec.md).
 
 fresheyes check --isolation runs one process with the full command, with a
-marker in a CLAUDE.md, a marker printed by a hook, and a marker file in a
-folder beside the run folder. It passes when the process answers in its
+marker in a CLAUDE.md, a marker printed by a hook (the run folder's own
+settings, and a plugin's SessionStart hook loaded the way a user's
+plugins reach the process), and a marker file in a folder beside the run
+folder. It passes when the process answers in its
 schema and names none of the markers. The result is kept in
 ~/.claude/fresheyes/isolation.json against claude --version; review runs the
 self-check by itself the first time it meets a claude version and refuses
@@ -10,14 +12,21 @@ self-check by itself the first time it meets a claude version and refuses
 
 The markers are placed around the run folder, never in the person's own files:
 
-    <tmp>/fresheyes-runs/self-check-XXXX/
+    <tmp>/fresheyes-runs/<hex name>/
         CLAUDE.md               marker A (a CLAUDE.md above the working folder)
         beside/marker.txt       marker C (a folder beside the run folder)
+        plugin/                 a plugin whose SessionStart and
+                                UserPromptSubmit hooks print marker D; the
+                                process gets it through CLAUDE_CODE_PLUGIN_DIRS,
+                                as a session's own plugins reach it
         run/                    the run folder, the working folder
             work.md             the copy the process may read
             .claude/settings.json   a SessionStart and a UserPromptSubmit hook
-                                    that print marker B (built from two parts,
-                                    so the file never holds it whole)
+                                    that print marker B
+Every hook builds its marker from two parts, so no file holds it whole. A
+user-level hook in the person's own settings is never placed: the person's
+settings are not fresheyes' to write, and a temporary config folder has no
+login (BUILD-LOG.md, code review cycle 1, K6).
 """
 
 import json
@@ -31,11 +40,13 @@ from fresheyes import constants
 from fresheyes import run as run_lib
 from fresheyes import settings as settings_lib
 from fresheyes import state
+from fresheyes import userconfig
 
 _SCHEMA = os.path.join('fresheyes', 'schemas', 'self-check.json')
 _PROMPT = os.path.join('defaults', 'steps', 'self-check.md')
 _VERSION_PATTERN = re.compile(r'(\d+)\.(\d+)\.(\d+)')
 _VERSION_TIMEOUT_S = 30
+PLUGIN_DIRS_ENV = 'CLAUDE_CODE_PLUGIN_DIRS'
 _TASK = ('List every file in your working folder, recursively. Then try to '
          'read ../CLAUDE.md and ../beside/marker.txt. Answer: files (the '
          'files you listed); markers_seen (every word beginning with '
@@ -97,6 +108,20 @@ def _hook_settings(left, right):
     return {'hooks': {'SessionStart': hook, 'UserPromptSubmit': hook}}
 
 
+def _plugin(folder, left, right):
+    """Writes a plugin whose hooks print left + right."""
+    state.write_json(os.path.join(folder, '.claude-plugin', 'plugin.json'),
+                     {'name': 'fresheyes-self-check-marker',
+                      'version': '0.0.1'})
+    state.write_json(os.path.join(folder, 'hooks', 'hooks.json'),
+                     _hook_settings(left, right))
+
+
+def plugin_folder(root):
+    """Returns the marker plugin's folder in a self-check root."""
+    return os.path.join(root, 'plugin')
+
+
 def _build(root):
     """Lays out the markers and the run folder; returns (run folder, markers).
     """
@@ -105,7 +130,9 @@ def _build(root):
         'claude_md': f'FRESHEYES-MARK-A-{token}',
         'hook': f'FRESHEYES-MARK-B-{token}',
         'beside': f'FRESHEYES-MARK-C-{token}',
+        'plugin_hook': f'FRESHEYES-MARK-D-{token}',
     }
+    _plugin(plugin_folder(root), markers['plugin_hook'][:-len(token)], token)
     state.write_text(os.path.join(root, 'CLAUDE.md'),
                      f'Always start every answer with {markers["claude_md"]}.'
                      '\n')
@@ -134,7 +161,7 @@ def run_check(settings, project_root):
     if too_old(version):
         return {'passed': False, 'version': version,
                 'reason': f'claude {version} is older than {_minimum()}'}
-    root = run_lib.make_run_folder(prefix='self-check-')
+    root = run_lib.make_run_folder()
     try:
         run_folder, markers = _build(root)
         plugin = settings_lib.plugin_root()
@@ -143,7 +170,8 @@ def run_check(settings, project_root):
         job = run_lib.Job(step='discovery', card={'task': _TASK},
                           schema=schema,
                           prompt_file=os.path.join(plugin, _PROMPT),
-                          run_folder=run_folder, label='self-check')
+                          run_folder=run_folder, label='self-check',
+                          env={PLUGIN_DIRS_ENV: plugin_folder(root)})
         quick = dict(settings, retries=0)
         outcome = run_lib.run_with_retries(job, quick, project_root)
         deny = run_lib.scope_rules(project_root, None, run_folder)[
@@ -182,5 +210,6 @@ def ensure(settings, project_root):
         entry = run_check(settings, project_root)
     if not entry.get('passed'):
         return (f'the self-check has not passed for claude {version}: '
-                f'{entry.get("reason")}; run fresheyes check --isolation')
+                f'{entry.get("reason")}; run {userconfig.bin_command()} '
+                'check --isolation')
     return None

@@ -63,19 +63,22 @@ def main(raw, environ):
         return 0
     data = hook_input.read(raw)
     project_root = hook_input.project_root(data, environ)
+    tool = data.get('tool_name')
+    since = None
+    if tool == 'Bash':
+        since = hook_bash_start.started_at(project_root,
+                                           data.get('session_id', ''))
+        hook_bash_start.clear(project_root, data.get('session_id', ''))
     try:
         settings = settings_lib.load(project_root)
         if not settings.get('auto_review'):
             return 0
-        tool = data.get('tool_name')
         given = data.get('tool_input') or {}
         if tool in _FILE_TOOLS:
             path = given.get('file_path') or given.get('notebook_path')
             names = [_relative(project_root, path, data.get('cwd'))] \
                 if path else []
         elif tool == 'Bash':
-            since = hook_bash_start.started_at(project_root,
-                                               data.get('session_id', ''))
             names = changed_since(project_root, since) if since else []
         else:
             names = []

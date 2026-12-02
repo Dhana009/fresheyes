@@ -116,6 +116,8 @@ def apply_ruling(cycle, findings, on, ruling, incomplete_limit):
             return f'{ruling} does not fit a finding that is ' \
                    f'{finding["status"]}'
         finding['status'] = 'open' if ruling == 'uphold' else 'ruled_away'
+        if ruling == 'uphold':
+            finding['upheld'] = True  # the contest is lost (decide)
         go_on(cycle, findings)
         return None
     if ruling not in _CYCLE_RULINGS:
