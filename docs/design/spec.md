@@ -325,7 +325,8 @@ cycle, like its level. The level's `effort_shift` moves a settings effort, never
 `haiku` < `sonnet` < `opus` by the family word a name holds, efforts `low` < `medium` < `high`. A choice above
 `max_model` or `max_effort` is refused (exit 2, naming the limit), so the agent picks again within it; a settings
 value above a limit is lowered to the limit and the output's `warnings` say so; a model name with no family word
-cannot be ranked: as a choice it is refused, from a settings file it is used as written.
+cannot be ranked: as a choice it is refused, and from a settings file it is replaced by `max_model`, with a warning, so
+the limit holds.
 
 **On the hub (plugboard).** `.claude-plugin/plugin.json` declares exactly four `userConfig` fields, the switches a
 person decides: `auto_review` (options `on`, `ask`, `off`; default `ask`), `confirm_level` (`agent`,

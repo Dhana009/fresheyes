@@ -72,6 +72,8 @@ def _old_defaults():
 def _is_old_default(name, raw, changed):
     """Returns whether a raw value is a changed field's v0.4.0 default."""
     old = changed.get(name)
+    if str(raw).strip().lower() in ('on', 'off'):
+        return False  # v0.4.1's own choice; v0.4.0 booleans read true/false
     return bool(old) and _typed(raw, old) == old.get('default')
 
 

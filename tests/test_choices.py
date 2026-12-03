@@ -90,6 +90,15 @@ class DefaultsTest(unittest.TestCase):
         self.assertIn('discovery model opus lowered to sonnet (max_model)',
                       out['warnings'])
 
+    def test_a_settings_model_with_no_family_word_is_held_to_the_limit(self):
+        """Harm: a model name the limit cannot rank slipping past it."""
+        s = scenario.Scenario(self, steps={'discovery': {'model': 'mystery'}})
+        s.fake.plan([clean('intent'), clean('ears')])
+        out, _ = s.review()
+        self.assertEqual(_flag(_discovery_argv(s), '--model'), 'opus')
+        self.assertIn('discovery model mystery lowered to opus (max_model)',
+                      out['warnings'])
+
 
 if __name__ == '__main__':
     unittest.main()

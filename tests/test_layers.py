@@ -341,6 +341,13 @@ class HubTest(unittest.TestCase):
             {constants.OPTION_PREFIX + 'AUTO_REVIEW': 'false'}),
             {'auto_review': 'off'})
 
+    def test_auto_review_on_chosen_on_the_hub_reaches_the_settings(self):
+        """Harm: the hub unable to turn automatic review on."""
+        s = scenario.Scenario(self)
+        userconfig.refresh({constants.OPTION_PREFIX + 'AUTO_REVIEW': 'on'})
+        self.assertEqual(settings_lib.auto_review(
+            settings_lib.load(s.project)), 'on')
+
     def test_a_settings_file_model_beats_the_default_within_the_limit(self):
         """Harm: a person's settings file ignored, or allowed past the
         limit they set on the hub."""

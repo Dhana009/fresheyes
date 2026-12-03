@@ -90,8 +90,8 @@ def _cap(conf, where, limits, warnings):
     """
     max_model, max_effort = limits
     rank = model_rank(conf.get('model', ''))
-    if 'model' in conf and rank is not None and \
-            rank > MODELS.index(max_model):
+    if 'model' in conf and (rank is None or
+                            rank > MODELS.index(max_model)):
         warnings.append(f'{where} model {conf["model"]} lowered to '
                         f'{max_model} (max_model)')
         conf['model'] = max_model
