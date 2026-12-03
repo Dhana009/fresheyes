@@ -9,6 +9,13 @@ the user's own settings.
 
 Only values the person set count: a field equal to its default is read as
 unset, so the hub's layer never resets what a registered plugin set.
+
+Since v0.4.1 the hub shows four fields. A value the person set before on a
+field v0.4.1 removed (defaults/legacy-userconfig.json) is still read: from a
+hook's variables if Claude Code still gives it, else kept from
+userconfig.json (Hyrum's Law). A value equal to its v0.4.0 default was no
+choice of the person's and reads as unset: auto_review true (v0.4.0's
+default) reads as unset, false as off.
 """
 
 import json
@@ -19,6 +26,7 @@ from fresheyes import constants
 from fresheyes import state
 
 _MANIFEST = os.path.join('.claude-plugin', 'plugin.json')
+_LEGACY = os.path.join('defaults', 'legacy-userconfig.json')
 _TRUE = ('true', '1', 'yes', 'on')
 _FALSE = ('false', '0', 'no', 'off')
 
@@ -43,6 +51,36 @@ def fields():
         return json.load(handle).get('userConfig', {})
 
 
+def legacy_fields():
+    """Returns the fields v0.4.1 removed from the hub, by name, with their
+    v0.4.0 type and default."""
+    path = os.path.join(plugin_root(), _LEGACY)
+    with open(path, encoding='utf-8') as handle:
+        old = json.load(handle).get('fields', {})
+    current = fields()
+    return {name: field for name, field in old.items()
+            if name not in current}
+
+
+def _old_defaults():
+    """Returns the v0.4.0 fields v0.4.1 changed, by name."""
+    path = os.path.join(plugin_root(), _LEGACY)
+    with open(path, encoding='utf-8') as handle:
+        return json.load(handle).get('changed', {})
+
+
+def _is_old_default(name, raw, changed):
+    """Returns whether a raw value is a changed field's v0.4.0 default."""
+    old = changed.get(name)
+    return bool(old) and _typed(raw, old) == old.get('default')
+
+
+def known_fields():
+    """Returns every field a stored value may belong to: today's and the
+    removed ones."""
+    return dict(legacy_fields(), **fields())
+
+
 def _typed(raw, field):
     """Returns a raw variable's value in its field's type, or None when it
     cannot be read that way."""
@@ -63,6 +101,11 @@ def _typed(raw, field):
             return int(number)
         return number
     options = field.get('options')
+    if options and 'on' in options and 'off' in options:
+        if text.lower() in ('true', '1', 'yes'):
+            return 'on'
+        if text.lower() in ('false', '0', 'no'):
+            return 'off'
     if options and text not in options:
         return None
     return text
@@ -79,9 +122,10 @@ def from_environ(environ):
         whose value cannot be read in its type, and one equal to its default.
     """
     values = {}
-    for name, field in fields().items():
+    changed = _old_defaults()
+    for name, field in known_fields().items():
         raw = environ.get(constants.OPTION_PREFIX + name.upper())
-        if raw is None:
+        if raw is None or _is_old_default(name, raw, changed):
             continue
         value = _typed(raw, field)
         if value is None or value == field.get('default'):
@@ -91,12 +135,17 @@ def from_environ(environ):
 
 
 def refresh(environ):
-    """Writes the values a hook was given into userconfig.json, whole.
+    """Writes the values a hook was given into userconfig.json, keeping a
+    stored value of a removed field the variables no longer carry.
 
     Returns:
         The values written.
     """
     values = from_environ(environ)
+    stored = read()
+    for name in legacy_fields():
+        if name in stored and name not in values:
+            values[name] = stored[name]
     state.write_json(state.user_file(constants.USERCONFIG_NAME), values)
     return values
 
@@ -104,14 +153,15 @@ def refresh(environ):
 def read():
     """Returns userconfig.json's values, still checked against the fields."""
     stored = state.read_json(state.user_file(constants.USERCONFIG_NAME), {})
-    known = fields()
+    known = known_fields()
+    changed = _old_defaults()
     values = {}
     for name, value in stored.items():
         field = known.get(name)
-        if field is None:
+        raw = json.dumps(value) if isinstance(value, bool) else value
+        if field is None or _is_old_default(name, raw, changed):
             continue
-        typed = _typed(json.dumps(value) if isinstance(value, bool)
-                       else value, field)
+        typed = _typed(raw, field)
         if typed is not None and typed != field.get('default'):
             values[name] = typed
     return values

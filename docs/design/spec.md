@@ -335,7 +335,9 @@ each with its meaning and default. Only values the person set count: a field equ
 so the hub's layer never resets what a registered plugin set. A value set on the hub before v0.4.1 for a field
 v0.4.1 removed (`<step>_model`, `<step>_effort`, and each other old field under its own name) is still read: it
 stays in `userconfig.json` when the hook's variables no longer carry it, and it counts as the hub's layer, under the
-user's and project's settings files. An old `auto_review` value `true` reads as `on`, `false` as `off`.
+user's and project's settings files. A hub value equal to its v0.4.0 default was no choice of the person's and reads
+as unset, as v0.4.0 read it: an old hub `auto_review` `true` reads as unset (so `ask`), `false` as `off`; in a settings
+file, `true` reads as `on`.
 `hooks/hub.ts`, the mod part, pastes plugboard's `hub-client` region
 (PLUG_IN.md; its copyright line kept), calls `hubHello` in `session.start`, and calls `hubNotify` (level `warning`,
 the target, the reason or warning) once for each move into `waiting_for_person` and each pass with `warnings`, whichever
@@ -418,7 +420,7 @@ UserPromptSubmit: rulings, the wait line; PreToolUse: the write lock; PostToolUs
 · `commands/fresheyes.md` · `skills/fresheyes/SKILL.md` · `knowledge/` (by default, nothing to switch on: `reviewing-work/` the bank topic's pages, `research/` the two research
 pages, `cases/` the two review-round cases, `references/` the excerpts whose licence allows; links rewritten and
 personal names and paths removed as design.md says; a phase-5 test fails on a protected excerpt or a personal path) · `defaults/` (`settings.json` with exactly
-the keys above, `severities.json`, `kinds/`, `perspectives/`, `steps/`) · `tests/` (with a fake model script).
+the keys above, `legacy-userconfig.json` (the hub fields v0.4.1 removed or changed, On the hub), `severities.json`, `kinds/`, `perspectives/`, `steps/`) · `tests/` (with a fake model script).
 
 **Where fresheyes writes, and nowhere else:**
 * `<project>/.fresheyes/`, with a `.gitignore` of `*`: per target, `targets/<target>/reviews.jsonl`,

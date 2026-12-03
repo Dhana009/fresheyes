@@ -4,9 +4,9 @@ Run as: PYTHONPATH=<plugin root> python3 -m fresheyes.hook_review
 
 Takes one queued target per stop (with auto_review 'ask', only one whose
 cycle is open: the quick Stop hook asks about the others), unqueues it, runs
-review once and exits 2, waking the writer with the output, when review exits 1 or 3, passes with
-warnings, or fails with an error; else 0. So each change, decision or ruling
-wakes the writer at most once. A review it starts runs each wave of processes
+review once and exits 2, waking the writer with the output, when review
+exits 1 or 3, passes with warnings, or fails with an error; else 0. So each
+change, decision or ruling wakes the writer at most once. A review it starts runs each wave of processes
 at once and starts a wave or a retry only when one more deadline_s fits in
 the hook's 1000 s; a killed hook leaves an incomplete round (context.py).
 The request is the person's own messages in the transcript the Stop hook's

@@ -226,8 +226,9 @@ class DependencyTest(unittest.TestCase):
                       plugin['dependencies'])
         self.assertIn('claude-plugins-official',
                       market['allowCrossMarketplaceDependenciesOn'])
-        self.assertEqual(plugin['userConfig']['learn_step']['default'],
-                         'ask')
+        with open(os.path.join(support.REPO_ROOT, 'defaults',
+                               'settings.json'), encoding='utf-8') as handle:
+            self.assertEqual(json.load(handle)['learn_step'], 'ask')
 
 
 if __name__ == '__main__':

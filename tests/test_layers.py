@@ -300,31 +300,72 @@ class LayersTest(unittest.TestCase):
 class HubTest(unittest.TestCase):
     """fresheyes works alone, and plugs into plugboard's hub."""
 
-    def test_every_simple_setting_is_a_userconfig_field_the_hub_shows(self):
-        """Harm: a hub switch missing, or one the hub cannot draw."""
+    def test_the_hub_shows_exactly_the_four_switches_a_person_decides(self):
+        """Harm: internals a person cannot judge back on the hub, or a
+        switch the hub cannot draw."""
         with open(os.path.join(support.REPO_ROOT, '.claude-plugin',
                                'plugin.json'), encoding='utf-8') as handle:
             fields = json.load(handle)['userConfig']
         defaults = settings_lib.defaults()
-        expected = {f'{step_name}_{part}' for step_name in constants.STEPS
-                    for part in ('model', 'effort')}
-        expected |= {key for key in defaults if key not in
-                     ('model_command', 'kinds', 'secret_patterns', 'steps',
-                      'levels', 'level_rules', 'review_words',
-                      # v0.4 plan, design 7: in files only, not on the hub.
-                      'request_before', 'request_messages',
-                      'request_messages_no_anchor', 'request_chars',
-                      'request_short_words')}
-        self.assertEqual(set(fields), expected)
+        self.assertEqual(sorted(fields), ['auto_review', 'confirm_level',
+                                          'max_effort', 'max_model'])
+        self.assertEqual({name: (field['options'], field['default'])
+                          for name, field in fields.items()},
+                         {'auto_review': (['on', 'ask', 'off'], 'ask'),
+                          'confirm_level': (['agent', 'person'], 'agent'),
+                          'max_model': (['haiku', 'sonnet', 'opus'], 'opus'),
+                          'max_effort': (['low', 'medium', 'high'], 'high')})
         for name, field in fields.items():
-            self.assertIn(field['type'], ('boolean', 'number', 'string'), name)
+            self.assertEqual(field['type'], 'string', name)
             self.assertTrue(field.get('title') and field.get('description'))
-            if field['type'] == 'string':
-                self.assertIn(field['default'], field['options'], name)
-            if name.endswith('_effort'):
-                self.assertEqual(field['options'], ['low', 'medium', 'high'])
-            elif name in defaults:
-                self.assertEqual(field['default'], defaults[name], name)
+            self.assertEqual(field['default'], defaults[name], name)
+
+    def test_a_value_set_on_a_removed_hub_field_is_still_read(self):
+        """Harm: a person's v0.4.0 hub choice silently dropped by the
+        update."""
+        s = scenario.Scenario(self)
+        userconfig.refresh({constants.OPTION_PREFIX + 'DISCOVERY_MODEL':
+                            'haiku',
+                            constants.OPTION_PREFIX + 'MAX_TURNS': '7'})
+        userconfig.refresh({})
+        loaded = settings_lib.load(s.project)
+        self.assertEqual((loaded['steps']['discovery']['model'],
+                          loaded['max_turns']), ('haiku', 7))
+
+    def test_v040_hub_auto_review_true_reads_as_unset_and_false_as_off(self):
+        """Harm: v0.4.0's saved default keeping reviews unasked after the
+        update, or a person's 'off' lost."""
+        self.assertEqual(userconfig.from_environ(
+            {constants.OPTION_PREFIX + 'AUTO_REVIEW': 'true'}), {})
+        self.assertEqual(userconfig.from_environ(
+            {constants.OPTION_PREFIX + 'AUTO_REVIEW': 'false'}),
+            {'auto_review': 'off'})
+
+    def test_a_settings_file_model_beats_the_default_within_the_limit(self):
+        """Harm: a person's settings file ignored, or allowed past the
+        limit they set on the hub."""
+        s = scenario.Scenario(self, steps={'discovery': {'model': 'haiku'}},
+                              deadline_s=30)
+        s.fake.plan([clean('intent'), clean('ears')])
+        s.review()
+        argv = s.fake.calls()[-1]['argv']
+        self.assertEqual(argv[argv.index('--model') + 1], 'haiku')
+        self.assertEqual(settings_lib.load(s.project)['deadline_s'], 30)
+        capped = scenario.Scenario(self, steps={'fixer': {'model': 'opus'}})
+        userconfig.refresh({constants.OPTION_PREFIX + 'MAX_MODEL': 'sonnet'})
+        capped.fake.plan([clean('intent'), clean('ears')])
+        out, _ = capped.review()
+        self.assertIn('fixer model opus lowered to sonnet (max_model)',
+                      out['warnings'])
+
+    def test_the_readme_lists_every_settings_key(self):
+        """Harm: a setting only reachable by reading the code."""
+        with open(os.path.join(support.REPO_ROOT, 'README.md'),
+                  encoding='utf-8') as handle:
+            readme = handle.read()
+        missing = [key for key in settings_lib.defaults()
+                   if f'`{key}' not in readme]
+        self.assertEqual(missing, [])
 
     def test_the_hub_module_says_hello_and_sends_notices(self):
         """Harm: fresheyes broken without the hub, or the person never told
