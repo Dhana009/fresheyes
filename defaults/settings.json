@@ -8,7 +8,7 @@
   "kinds": {},
   "steps": {
     "discovery": {
-      "model": "sonnet",
+      "model": "opus",
       "effort": "medium"
     },
     "fixer": {
@@ -16,18 +16,20 @@
       "effort": "medium"
     },
     "fix_checker": {
-      "model": "sonnet",
+      "model": "opus",
       "effort": "medium"
     },
     "break_checker": {
-      "model": "sonnet",
+      "model": "opus",
       "effort": "medium"
     },
     "cause_finder": {
-      "model": "sonnet",
+      "model": "opus",
       "effort": "medium"
     }
   },
+  "max_model": "opus",
+  "max_effort": "high",
   "deadline_s": 300,
   "max_turns": 20,
   "retries": 1,

@@ -43,6 +43,8 @@ def _parser():
     review.add_argument('--check', action='append', dest='checks')
     review.add_argument('--fixer')
     review.add_argument('--name')
+    review.add_argument('--model', action='append', dest='models')
+    review.add_argument('--effort', action='append', dest='efforts')
     decide = commands.add_parser('decide', add_help=False)
     decide.add_argument('target')
     decide.add_argument('finding')
@@ -74,9 +76,11 @@ def _print(data):
 def _review(args, project_root):
     """fresheyes review <id> [--request FILE], or review --work PATH...
     [--ask TEXT] [--request FILE] [--level L] [--why TEXT] [--check LINE...]
-    [--fixer author] [--name NAME]."""
+    [--fixer author] [--name NAME] [--model ROLE=MODEL...]
+    [--effort ROLE=EFFORT...]."""
     options = {key: getattr(args, key) for key in
-               ('work', 'ask', 'level', 'why', 'checks', 'fixer', 'name')}
+               ('work', 'ask', 'level', 'why', 'checks', 'fixer', 'name',
+                'models', 'efforts')}
     options['session'] = os.environ.get(constants.SESSION_ENV)
     return controller.review(project_root, args.target, args.request,
                              options=options,

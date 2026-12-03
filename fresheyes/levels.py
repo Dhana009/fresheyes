@@ -5,12 +5,15 @@ default_level, else the default_level setting; then raised to the floor of
 level_rules (a rule applies when a work path matches one of its globs or one
 of its words is in the request, whole word, any case). A level sets the
 cycle's perspectives and runs (the kind's), its round cap and the shift of
-every step's effort (the levels setting), never above high.
+every step's effort (the levels setting), never above high; the agent's
+--model and --effort choices and the person's limits are laid over that
+(choices.py).
 """
 
 import copy
 import re
 
+from fresheyes import choices
 from fresheyes import kinds
 
 _EFFORTS = ('low', 'medium', 'high')
@@ -87,10 +90,10 @@ def shifted_steps(steps, shift):
 
 def apply(cycle, level, every):
     """Sets a cycle's level: its perspectives, runs, pass bar items, round
-    cap and step efforts.
+    cap and step models and efforts (with cycle['step_warnings']).
 
     Args:
-        cycle: The cycle (kind_def, checks, base_steps, settings).
+        cycle: The cycle (kind_def, checks, base_steps, choices, settings).
         level: The level.
         every: Every perspective by name, own included (kinds.with_own()).
 
@@ -126,5 +129,6 @@ def apply(cycle, level, every):
     cycle['round_cap'] = int(dials['round_cap'])
     cycle['pass_bar']['items'] = [item['id'] for one in names
                                   for item in every[one]['items']]
-    settings['steps'] = shifted_steps(cycle['base_steps'],
-                                      int(dials.get('effort_shift', 0)))
+    settings['steps'], cycle['step_warnings'] = choices.apply(
+        shifted_steps(cycle['base_steps'], int(dials.get('effort_shift', 0))),
+        cycle.get('choices'), settings)

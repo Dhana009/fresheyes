@@ -27,7 +27,7 @@
         "sonnet",
         "opus"
       ],
-      "default": "sonnet"
+      "default": "opus"
     },
     "discovery_effort": {
       "type": "string",
@@ -71,7 +71,7 @@
         "sonnet",
         "opus"
       ],
-      "default": "sonnet"
+      "default": "opus"
     },
     "fix_checker_effort": {
       "type": "string",
@@ -93,7 +93,7 @@
         "sonnet",
         "opus"
       ],
-      "default": "sonnet"
+      "default": "opus"
     },
     "break_checker_effort": {
       "type": "string",
@@ -115,7 +115,7 @@
         "sonnet",
         "opus"
       ],
-      "default": "sonnet"
+      "default": "opus"
     },
     "cause_finder_effort": {
       "type": "string",
@@ -287,6 +287,28 @@
       "title": "Days a later finding counts as missed",
       "description": "How far back a later review finding a Blocker or Major on an unchanged line counts as missed by the earlier review.",
       "default": 14
+    },
+    "max_model": {
+      "type": "string",
+      "title": "Most capable model",
+      "description": "The most capable model any reviewer, fixer or checker may use; the agent chooses within it.",
+      "options": [
+        "haiku",
+        "sonnet",
+        "opus"
+      ],
+      "default": "opus"
+    },
+    "max_effort": {
+      "type": "string",
+      "title": "Highest effort",
+      "description": "The highest thinking effort any reviewer, fixer or checker may use; never above high.",
+      "options": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "default": "high"
     }
   }
 }

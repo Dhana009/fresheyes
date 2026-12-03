@@ -18,6 +18,7 @@ import os
 
 from fresheyes import cause
 from fresheyes import checking
+from fresheyes import choices as choices_lib
 from fresheyes import constants
 from fresheyes import context as context_lib
 from fresheyes import discovery
@@ -51,7 +52,8 @@ FIXING = states.FIXING
 CHECKING = states.CHECKING
 INCOMPLETE = states.INCOMPLETE
 # The options that set a cycle's bar: refused while a cycle is open.
-OPTIONS = ('request', 'ask', 'level', 'why', 'checks', 'fixer')
+OPTIONS = ('request', 'ask', 'level', 'why', 'checks', 'fixer', 'models',
+           'efforts')
 _MAX_CHECKS = 10
 _WHY_CHARS = 200
 _EXIT = {PASSED: constants.EXIT_DONE, FIXING: constants.EXIT_AUTHOR,
@@ -97,7 +99,7 @@ def review(project_root, target, request_file=None, from_hook=False,
         name, paths, kind_name, kind = _name_review(project_root, target,
                                                     options, settings_now,
                                                     cwd)
-        _check_options(options)
+        options['choices'] = _check_options(options, settings_now)
     except ValueError as error:
         raise ReviewError(str(error)) from error
     store = store_lib.Store(project_root, name)
@@ -185,12 +187,15 @@ def _name_review(project_root, target, options, settings, cwd):
     return name, paths, kind_name, every_kind[kind_name]
 
 
-def _check_options(options):
-    """Checks the --work form's options.
+def _check_options(options, settings):
+    """Checks the new cycle's options.
+
+    Returns:
+        The agent's model and effort choices: {"models", "efforts"}.
 
     Raises:
-        ValueError: an unknown level or fixer, or more than 10 --check
-            lines.
+        ValueError: an unknown level or fixer, more than 10 --check lines,
+            or a bad --model or --effort, or one above the person's limits.
     """
     if options.get('level') and options['level'] not in kinds.LEVELS:
         raise ValueError(f'unknown level {options["level"]}: light, medium '
@@ -202,6 +207,10 @@ def _check_options(options):
         raise ValueError(f'at most {_MAX_CHECKS} --check lines')
     if any(not line.strip() for line in checks):
         raise ValueError('an empty --check line')
+    chosen = {'models': choices_lib.parse(options.get('models'), 'model'),
+              'efforts': choices_lib.parse(options.get('efforts'), 'effort')}
+    choices_lib.check(chosen['models'], chosen['efforts'], settings)
+    return chosen
 
 
 def _where(cycle):
@@ -327,6 +336,7 @@ def start_cycle(context, settings, kind_name, kind, request_abs,
                         f'text ({", ".join(sorted(context.work.binary))}), '
                         'and a fresh fixer edits text copies only')
     why = carry.get('why') if carry else options.get('why')
+    chosen = carry.get('choices') if carry else options.get('choices')
     cycle = {
         'cycle': number, 'target': store.target, 'kind': kind_name,
         'kind_def': kind, 'state': FINDING, 'round': 1, 'last_round': 1,
@@ -348,7 +358,7 @@ def start_cycle(context, settings, kind_name, kind, request_abs,
         'session': options.get('session'),
         'started_by': ('auto' if context.from_hook else 'plugin'
                        if kind.get('gate') == 'plugin' else 'request'),
-        'fixer_option': fixer_option,
+        'fixer_option': fixer_option, 'choices': chosen,
         'changed_lines': changed, 'their_words': words,
         'incomplete_tries': 0, 'incomplete_causes': [],
         'waiting_reason': None, 'waiting_since': None,
@@ -406,8 +416,10 @@ def changed_lines(old, new):
 
 def _warnings(cycle):
     """Returns the output's warnings: those of the cycle's start (a level
-    raised, the fixer made author), then a pass's."""
-    return list(cycle.get('start_warnings') or []) + _pass_warnings(cycle)
+    raised, the fixer made author), a model or effort lowered to a limit,
+    then a pass's."""
+    return (list(cycle.get('start_warnings') or []) +
+            list(cycle.get('step_warnings') or []) + _pass_warnings(cycle))
 
 
 def _pass_warnings(cycle):
