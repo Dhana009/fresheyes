@@ -15,7 +15,7 @@ level's rounds. The rules and their sources are in the plugin's `knowledge/revie
 
 | Command | Does |
 |---|---|
-| `review --work FILE [--work FILE…] [--ask TEXT] [--request FILE] [--level L] [--why TEXT] [--check LINE…] [--fixer author] [--name NAME]` | starts a review of these files (kind `any`); the request is the person's own messages in this chat (`--request` only when there is no chat; `--ask` is shown, never judged against) |
+| `review --work FILE [--work FILE…] [--ask TEXT] [--request FILE] [--level L] [--why TEXT] [--check LINE…] [--fixer author] [--name NAME] [--model ROLE=MODEL…] [--effort ROLE=EFFORT…]` | starts a review of these files (kind `any`); the request is the person's own messages in this chat (`--request` only when there is no chat; `--ask` is shown, never judged against) |
 | `review <id>` | runs the next step; no other option once a cycle is open |
 | `review <file> [--request FILE]` | the one-file form, for a file of a known kind (such as a requirements list) |
 | `status <id>` / `status --stats` | the state, open findings, what is waited for / how reviews ended and this week's counts |
@@ -23,6 +23,7 @@ level's rounds. The rules and their sources are in the plugin's `knowledge/revie
 | `decide <id> <finding> contest --evidence TEXT` | contests a finding; the person rules on it |
 | `report [--days N]` | writes the report of what reviews cost, caught and missed |
 | `check` / `check --isolation` | checks the kinds and levels / that reviewers really are fresh |
+| `add-kind --name N --paths GLOB… --check Q… [--level L] [--project]` | adds a kind of review with the person's checks, after asking them (below) |
 
 Exit 0: passed or nothing to do. Exit 1: you have work (mark every `unmarked` finding, then `review <id>` again).
 Exit 3: the person decides. Exit 2: an error.
@@ -35,7 +36,31 @@ Exit 3: the person decides. Exit 2: an error.
 * **strong**: asked, correct and harm, twice each, three rounds, effort one step higher (never above high). A mistake
   spreads (shared code, auth, data, money, deletes), the work lives long, or people rely on it.
 * Pick by risk, not size; unsure means one level up; say why in `--why`. `level_rules` in the settings can raise the
-  level (the output's `warnings` say so); with `confirm_level` `person`, a new review waits for the person's level.
+  level (the output's `warnings` say so). With `confirm_level` `agent` (the default) your level runs and you do not
+  ask; with `person`, a new review waits (exit 3, `confirm_level`) until the person types
+  `fresheyes rule <id> cycle level <level>`: tell them your level and why in one line.
+
+## Model and effort
+
+Reviewers and checkers run on opus at medium effort, the fixer on sonnet at medium. Choose per review with
+`--model ROLE=MODEL` and `--effort ROLE=EFFORT` (roles: `reviewers`, `fixer`, `fix_checker`, `break_checker`,
+`cause_finder`), for example a lighter model for short low-risk work or more effort for work that is hard to judge. The
+person sets the limits (`max_model`, `max_effort`): a choice above one is refused with the limit named, so choose
+again within it.
+
+## Adding a kind of review
+
+When the person wants one sort of work reviewed the same way each time (their notes, a design page…), ask them
+one question at a time: which files (a pattern such as `**/notes/*.md`), what to check (one question each, up to 10), and
+how strict by default. Then run `add-kind --name <one word> --paths <pattern> --check "<question>"… [--level <level>]
+[--project]`; it checks the new kind and keeps nothing when the check fails. Never write kind or checklist files
+yourself. After that, `review <file>` on a matching file uses those checks.
+
+## Automatic review
+
+With `auto_review` `ask` (the default), when you write a file of a known kind, fresheyes stops your turn once and asks
+you to ask the person in one line whether to review it now: on yes run the `review <file>` it names, on no do nothing.
+With `on` it reviews in the background and wakes you only when there is work; with `off` nothing happens.
 
 ## Rules
 
