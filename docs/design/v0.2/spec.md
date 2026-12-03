@@ -122,12 +122,18 @@ The SessionStart hook adds it with `additionalContext` on every source (startup,
 2. The text is `tool_input.description` + newline + `tool_input.prompt`. A match is any of `review_words` as a
    whole word or phrase, in any case.
 3. With no match, it allows (exit 0) and logs nothing.
-4. With a match, it takes key = sha256 of the text. When the key is in
-   `.fresheyes/asked/<session id>.txt`, it allows and logs `ask_passed` (the agent started it again: not a
-   review). Otherwise, with `ask`, it writes the key and denies, with the ask as the reason, and logs `ask`. With
-   `note`, it allows and logs `ask_noted`.
-5. The reason text is in `defaults/ask.md`, under 12 lines. It names the matched words, and says how to start the
-   review (one `--work` line) and that starting the same subagent again passes.
+4. With a match, it first checks `tool_input.description`. When it starts with `Not a review:` (any case), the
+   agent has answered the ask, so the hook allows and logs `ask_declined`. Otherwise it takes key = sha256 of the
+   text, and when the key is already in `.fresheyes/asked/<session id>.txt` it allows and logs `ask_passed` (a
+   retry with no answer). A retry never blocks twice, but the log tells the two apart. Otherwise, with `ask`, it
+   writes the key and denies, with the ask as the reason, and logs `ask`. With `note`, it allows and logs
+   `ask_noted`.
+5. The reason text is in `defaults/ask.md`, under 12 lines. It starts as a question, not an error: "fresheyes asks:
+   is this subagent a review of work?" It names the matched words. **If yes**, it gives the `--work` line to run
+   instead. **If no**, it says to start the subagent again with its description starting `Not a review:`. It never
+   offers a plain retry as the way out. (Live check, 2026-12-03: a reason that offered "start the same subagent again"
+   was taken by an agent whose task *was* a review, and Claude Code shows any deny reason under "PreToolUse:Agent hook
+   error:", so the text must open with the question.)
 6. Any error: allow, and write one line to `~/.claude/fresheyes/errors.log`.
 
 A `review` that starts a new cycle in a session with an `ask` logged in the last 30 minutes records
@@ -252,7 +258,7 @@ Each test is written "test (the harm it prevents)", with the fake model of v0.1.
 | Phase | Builds | Tests |
 |---|---|---|
 | 1 | review ids, `--work` over several files, kind `any` and its perspectives, levels in place of size rows, `level_rules`, `confirm_level` and the `level` ruling, non-text files | a 3-file review finds, fixes and passes with findings located in two files (one-file limit); a finding naming a file outside the work is dropped (invented locations); `--level light` on a path a rule makes strong runs strong and warns (a risky change reviewed lightly); `confirm_level` `person` waits and the `level` ruling starts it, and a ruling below the floor is refused (the person skipped, or a floor bypassed); a work with a PNG runs with fixer `author` and says so (a fixer editing a binary); options after the cycle started are refused (a bar changed mid-cycle); `check` refuses a level without the request perspective or over `max_runs` (a round that cannot start); `review <file>` of a requirements file still works with levels (v0.1 users broken); effort is shifted and never above `high` (the owner's cap) |
-| 2 | the guide, the ask hook, `ask`/`note`/`off`, `after_ask` | the guide is in context at startup and after compact, and not in an inner process (agents never told; reviewers biased); a task with "review" is denied once with the ask, and the same task passes the second time (an agent blocked for ever); a task without a review word passes with no log line (asking about every subagent); `note` and `off` never deny (a setting ignored); a hook error allows and writes `errors.log` (a broken hook stopping work); a live check that a deny reason reaches the calling agent as text (an ask nobody reads) |
+| 2 | the guide, the ask hook, `ask`/`note`/`off`, `after_ask` | the guide is in context at startup and after compact, and not in an inner process (agents never told; reviewers biased); a task with "review" is denied once with the ask, a description starting "Not a review:" passes as `ask_declined`, and an unanswered identical retry passes as `ask_passed` (an agent blocked for ever; a way around the ask that is not counted); the live check passes only when the agent, given a review task, runs `fresheyes review` (an ask that agents go around); a task without a review word passes with no log line (asking about every subagent); `note` and `off` never deny (a setting ignored); a hook error allows and writes `errors.log` (a broken hook stopping work); a live check that a deny reason reaches the calling agent as text (an ask nobody reads) |
 | 3 | the log, cost capture, `missed_from`, `worth`, `report`, the weekly notice, `status --stats` | each cycle end writes one line with every field (nothing to measure); `cost_usd` sums the processes' `total_cost_usd` (cost unknown); a later cycle finding a Major on an unchanged line of an earlier passed cycle's file records `missed_from` (misses invisible); a changed line does not count (blaming the earlier review for new text); `worth` typed by the person is logged and from Bash is not (answers forged); the report trips a rule above its value and shows ⚠ with its then-text (a number with no action); the SessionStart hook writes the report once per period and one notice (no report, or one every session); `why` with a key in it is masked (a secret in the log) |
 | 4 | the hub tab, `userConfig` fields, knowledge pages, skill, command, README, NEXT | the tab lists the latest reviews from a stand-in log with plugboard, and fresheyes works without it (hub coupling); every new `userConfig` field reaches the settings (a switch that does nothing); the knowledge test of v0.1 passes with the new pages (a protected excerpt or personal path shipped) |
 | 5 | live tests and release | see [plan.md](plan.md) |
