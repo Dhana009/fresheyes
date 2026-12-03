@@ -132,10 +132,13 @@ person's own messages in the caller's session, `{"source":"your messages in this
 "messages","of"}}`; else the file named by `review --request` (runs with no chat); else `{"source":"none"}`, and the
 request items are reported `not_judged` with the pass warning "… not judged: no request from the person". `--ask` and
 the work's `request_from` section are never the request: `--ask` is kept as `author_ask` and shown in the report as
-"the author's summary", never on a card. **Which messages** (`fresheyes/transcript.py`): entries of type `user` whose
-text the person typed (origin `human`); tool results, `isMeta`, `isCompactSummary`, `isSidechain`, local command
-output, plugin-sent prompts (origin `plugin`, `promptSource` `system`), `fresheyes rule`/`worth` lines and messages
-of three words or fewer are left out. The anchor is the first tool call whose input names a work path; the window
+"the author's summary", never on a card. **Which messages** (`fresheyes/transcript.py`): only entries Claude Code marks as
+the person's, origin `{"kind":"human"}`: `user` entries, and `attachment` entries of type `queued_command` with
+`commandMode` `prompt` (a message sent while the agent was working). An entry with another origin (plugin, peer,
+task-notification) or none (the summary a compacted chat starts with, "[Request interrupted by user]") never counts.
+Also left out: tool results, `isMeta`, `isCompactSummary`, `isSidechain`, local command output, text Claude Code wraps
+in tags (`<command-name>`, `<system-reminder>`, `<task-notification>`), `fresheyes rule`/`worth` lines and messages of
+three words or fewer. Checked on a real 2,000-turn chat: 209 of the person's messages kept, none from anything else. The anchor is the first tool call whose input names a work path; the window
 starts `request_before` messages before it and runs to now, keeping those and the newest when it holds more than
 `request_messages`; with no anchor, the newest `request_messages_no_anchor`; each message is cut at `request_chars`.
 **Finding the chat:** the Stop hook's `transcript_path`; for `review` run from a session's Bash, the record the

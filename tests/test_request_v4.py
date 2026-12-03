@@ -34,6 +34,13 @@ def _meta(text, **flags):
                                              'content': text}}, **flags)
 
 
+def _queued(text, **fields):
+    """Returns a message sent while the agent worked (an attachment)."""
+    return {'type': 'attachment', 'attachment': dict(
+        {'type': 'queued_command', 'commandMode': 'prompt',
+         'origin': {'kind': 'human'}, 'prompt': text}, **fields)}
+
+
 def _call(name, tool_input):
     """Returns an assistant entry with one tool call."""
     return {'type': 'assistant', 'message': {'role': 'assistant', 'content': [
@@ -66,15 +73,33 @@ class ReaderTest(unittest.TestCase):
                  origin={'kind': 'plugin', 'name': 'say-it-once'},
                  promptSource='system'),
             '<local-command-stdout>output</local-command-stdout>',
+            '<system-reminder>Remember the plan files here</system-reminder>',
+            '<command-name>/clear</command-name> <command-message>clear'
+            '</command-message>',
+            '[Request interrupted by user for tool use]',
+            '<task-notification>a background task has finished'
+            '</task-notification>',
+            _meta('<system-reminder>An entry with no origin</system-reminder>'),
+            _meta('This session is being continued from an earlier chat.'),
+            dict(_meta('Another Claude session sent a message here.'),
+                 origin={'kind': 'peer'}, promptSource='system'),
+            dict(_meta('A background task has finished its work.'),
+                 origin={'kind': 'task-notification'}),
             'fresheyes rule docs/x.md c1-r1-ears-1 overrule',
             'ok', 'yes go on',
             'And send me a note when one fails.',
+            _queued('Typed while the agent worked: use the old format.'),
+            _queued('<task-notification>a task ended</task-notification>',
+                    origin={'kind': 'task-notification'},
+                    commandMode='task-notification'),
         ]
         chosen, seen = _window(self, messages,
                                {'request_messages_no_anchor': 12})
-        self.assertEqual(chosen, ['Keep every backup for a week, please.',
-                                  'And send me a note when one fails.'])
-        self.assertEqual(seen, {'anchored': False, 'messages': 2, 'of': 2})
+        self.assertEqual(chosen, [
+            'Keep every backup for a week, please.',
+            'And send me a note when one fails.',
+            'Typed while the agent worked: use the old format.'])
+        self.assertEqual(seen, {'anchored': False, 'messages': 3, 'of': 3})
 
     def test_a_missing_or_broken_transcript_reads_as_none(self):
         """Harm: a review that crashes on a bad chat file."""
