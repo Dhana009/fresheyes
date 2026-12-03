@@ -174,7 +174,9 @@ fresheyes worth <id> yes|too_much|too_little". Each cycle end also adds the same
 2. Per level:
    * reviews and who set the level (agent, default, rule, person);
    * over-picked share: strong with `round1_blocking` 0;
-   * missed count: cycles at this level named in a later `missed_from`;
+   * missed count, printed as "X missed of Y looked at again". Y is the passed cycles at this level whose files a later
+     cycle reviewed within `missed_window_days`, and the line adds "Z never looked at again". The `too_little` worth
+     answers stand beside it, because they are misses the person saw;
    * noisy share: overruled ÷ found blocking;
    * cost per review, and cost per blocking finding fixed;
    * worth answers.
@@ -189,7 +191,8 @@ fresheyes worth <id> yes|too_much|too_little". Each cycle end also adds the same
 | ask passed share | above 0.5 | narrow `review_words` |
 | reviews after an ask, share of asks | below 0.2 | read the guide and the ask, and find why agents pass |
 
-4. A closing note: "missed counts only problems a later fresheyes review found".
+4. A closing note: "missed counts only problems a later fresheyes review found. Before lowering a level because missed
+   is low, check how many of its reviews were looked at again".
 
 The SessionStart hook runs it when the newest report is older than `report_every_days` and the log has lines since. It
 then appends one notice to `notices.jsonl` (level `info`, "fresheyes weekly report ready", the path), which

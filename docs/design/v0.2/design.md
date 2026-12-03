@@ -155,7 +155,8 @@ line, never required.
 Cost, problems caught, time and the person's load stand side by side, so lowering one cannot quietly raise another.
 
 **Trade-off:** "missed" sees only problems a later fresheyes review finds, not ones found some other way. It
-undercounts, and the report says so.
+undercounts. So the report prints each level's missed count with how many of its reviews were looked at again,
+and the person's `too_little` answers beside it.
 
 ### 5. The hub
 
