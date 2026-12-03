@@ -13,6 +13,7 @@ import sys
 from fresheyes import check
 from fresheyes import constants
 from fresheyes import controller
+from fresheyes import learn
 from fresheyes import project
 from fresheyes import register
 from fresheyes import selfcheck
@@ -53,6 +54,12 @@ def _parser():
     checking.add_argument('--isolation', action='store_true')
     reporting = commands.add_parser('report', add_help=False)
     reporting.add_argument('--days', type=int)
+    learning = commands.add_parser('learned', add_help=False)
+    learning.add_argument('target')
+    learning.add_argument('--source')
+    learning.add_argument('--test')
+    learning.add_argument('--none', action='store_true')
+    learning.add_argument('--why')
     registering = commands.add_parser('register', add_help=False)
     registering.add_argument('folder')
     return parser
@@ -102,6 +109,17 @@ def _check(args, project_root):
                     else constants.EXIT_ERROR)
 
 
+def _learned(args, project_root):
+    """fresheyes learned <id> --source PATH [--test PATH], or
+    learned <id> --none --why TEXT."""
+    settings = settings_lib.load(project_root)
+    options = {key: getattr(args, key) for key in
+               ('source', 'test', 'none', 'why')}
+    return (learn.answer(project_root, args.target, options,
+                         patterns=settings.get('secret_patterns')),
+            constants.EXIT_DONE)
+
+
 def _register(args, project_root):
     """fresheyes register <folder>."""
     del project_root  # a layer is the user's, for every project
@@ -117,7 +135,8 @@ def _report(args, project_root):
 
 
 _COMMANDS = {'review': _review, 'decide': _decide, 'status': _status,
-             'check': _check, 'register': _register, 'report': _report}
+             'check': _check, 'register': _register, 'report': _report,
+             'learned': _learned}
 
 
 def main(argv, environ=None):

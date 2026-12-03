@@ -58,7 +58,8 @@ def build(target, cycle, findings, extra, settings):
         cycle: The cycle (state, round, their_words, verdicts...).
         findings: The list.
         extra: {"warnings", "late", "notes", "proposals", "changes",
-            "dropped", "waiting_for"}: lists of lines or dicts.
+            "dropped", "waiting_for", "learn"}: lists of lines or dicts,
+            and the learn step's text or None.
         settings: The cycle's settings (secret_patterns).
     """
     out = [f'# fresheyes: {target}', '']
@@ -119,6 +120,8 @@ def build(target, cycle, findings, extra, settings):
         out += ['', '## Verdicts', '']
         out.extend(f'* {item}: {verdict}' for item, verdict in
                    sorted(verdicts.items()))
+    if extra.get('learn'):
+        out += ['', '## Learn from it', '', extra['learn']]
     dropped = extra.get('dropped') or []
     if dropped:
         out += ['', f'## Dropped by code ({len(dropped)})', '']
@@ -152,6 +155,8 @@ def chat_line(target, cycle, output, settings):
     if state == 'waiting_for_person' or state in _ENDED:
         parts.append(f'worth it? type fresheyes worth {target} '
                      'yes|too_much|too_little')
+    if output.get('learn'):
+        parts.append(output['learn']['next'])
     parts.append(f'report {output["report"]}')
     return mask('fresheyes: ' + ' · '.join(parts),
                 settings.get('secret_patterns'))

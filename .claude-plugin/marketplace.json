@@ -3,6 +3,9 @@
   "owner": {
     "name": "fresheyes contributors"
   },
+  "allowCrossMarketplaceDependenciesOn": [
+    "claude-plugins-official"
+  ],
   "plugins": [
     {
       "name": "fresheyes",

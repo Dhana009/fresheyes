@@ -28,5 +28,15 @@
     "metric": "ask_unanswered_share",
     "above": 0.2,
     "then": "reword `ask.md`: agents are going around it"
+  },
+  {
+    "metric": "learn_unanswered_share",
+    "above": 0.3,
+    "then": "reword the learn step in guide.md and learn.py"
+  },
+  {
+    "metric": "source_fixed_share",
+    "below": 0.2,
+    "then": "read the --none answers: is a skill being missed?"
   }
 ]

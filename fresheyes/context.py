@@ -11,6 +11,7 @@ import json
 import os
 
 from fresheyes import files
+from fresheyes import learn
 from fresheyes import measure
 from fresheyes import run as run_lib
 from fresheyes import settings as settings_lib
@@ -151,6 +152,7 @@ def record(store, cycle, values, ended_by=None):
     store.append_record(entry)
     if cycle['state'] in states.ENDED and not ended_before:
         measure.cycle_end(store, cycle)
+        learn.start(store, cycle)
 
 
 def incomplete(context, cycle, phase, causes, tokens=0, fixer_budget=False):

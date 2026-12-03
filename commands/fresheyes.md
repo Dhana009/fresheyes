@@ -1,6 +1,6 @@
 ---
 description: Review any work with fresh reviewers (fresheyes), or mark, check and follow its findings, or write the report
-argument-hint: review --work FILE [--work FILE…] --ask TEXT --level light|medium|strong --why TEXT | review <id> | status <id> | decide <id> <finding> fix|contest [--evidence TEXT] | report | check
+argument-hint: review --work FILE [--work FILE…] --ask TEXT --level light|medium|strong --why TEXT | review <id> | status <id> | decide <id> <finding> fix|contest [--evidence TEXT] | report | check | learned <id> --source FILE [--test DIR] | learned <id> --none --why TEXT
 allowed-tools: Bash
 ---
 
@@ -29,6 +29,9 @@ output: a `--work` review's id (`--name`, else `w-` and 8 hex digits), or the fi
   <level>`). Never type a ruling for them. After a review ends, the person may type `fresheyes worth <id>
   yes|too_much|too_little`; never type it for them.
 * `report [--days N]` writes the report of what reviews cost, caught and missed now, and prints its path.
+* When the output has `learn` (a review that fixed something ended): if a skill, plugin, character or rule file made the
+  work, fix that file and add the case to its `evals/`, then run `learned <id> --source <file> --test <case folder>`;
+  otherwise `learned <id> --none --why "..."`.
 * exit 2: an error; say it.
 
 Never write in `.fresheyes/` or `~/.claude/fresheyes/`: only fresheyes writes there.

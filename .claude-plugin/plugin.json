@@ -11,6 +11,12 @@
     "elephant-goldfish",
     "hooks"
   ],
+  "dependencies": [
+    {
+      "name": "skill-creator",
+      "marketplace": "claude-plugins-official"
+    }
+  ],
   "userConfig": {
     "discovery_model": {
       "type": "string",
@@ -247,6 +253,17 @@
       "type": "string",
       "title": "When a subagent task sounds like a review",
       "description": "ask: stop it once and point the agent to fresheyes (the same task again goes through). note: let it start and only log it. off: do nothing.",
+      "options": [
+        "ask",
+        "note",
+        "off"
+      ],
+      "default": "ask"
+    },
+    "learn_step": {
+      "type": "string",
+      "title": "After a review, ask which skill made the work",
+      "description": "ask: a review that fixed something stops the turn once until the agent says which skill, plugin, character or rule file made the work (fresheyes learned). note: tell the person only. off: do nothing.",
       "options": [
         "ask",
         "note",

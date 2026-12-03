@@ -126,16 +126,39 @@ def measures(lines, window):
         }
     noisy = [one['noisy_share'] for one in levels.values()
              if one['noisy_share'] is not None]
+    learning = _learning(lines, ends)
+    totals.update(learning['totals'])
     metrics = {'ask_passed_share': _share(passed_asks, asks),
                'ask_unanswered_share': _share(unanswered, asks),
                'after_ask_share': _share(totals['after_ask'], asks),
-               'noisy_share.any': max(noisy) if noisy else None}
+               'noisy_share.any': max(noisy) if noisy else None,
+               **learning['metrics']}
     for level, one in levels.items():
         metrics[f'over_picked_share.{level}'] = one['over_picked_share']
         metrics[f'missed_count.{level}'] = one['missed'] if one[
             'reviews'] else None
         metrics[f'noisy_share.{level}'] = one['noisy_share']
     return {'totals': totals, 'levels': levels, 'metrics': metrics}
+
+
+def _learning(lines, ends):
+    """Returns the learn step's numbers (v0.3 spec part 7): of the reviews
+    that fixed something, how many fixed their source, how many were never
+    answered."""
+    answers = {(one.get('project'), one.get('id'), one.get('cycle')):
+               one.get('answer') for one in lines
+               if one.get('event') == 'learned'}
+    with_fixes = [(one.get('project'), one.get('id'), one.get('cycle'))
+                  for one in ends if one.get('fixed', 0) > 0]
+    got = [answers.get(key) for key in with_fixes]
+    totals = {'with_fixes': len(with_fixes),
+              'source_fixed': got.count('source'),
+              'source_none': got.count('none'),
+              'learn_unanswered': got.count(None)}
+    return {'totals': totals, 'metrics': {
+        'source_fixed_share': _share(totals['source_fixed'], len(got)),
+        'learn_unanswered_share': _share(totals['learn_unanswered'],
+                                         len(got))}}
 
 
 def rules():
@@ -173,6 +196,11 @@ def build(lines, days, window, today):
            f'* processes: {totals["processes"]}, cost: USD '
            f'{totals["cost_usd"]} ({totals["cost_missing"]} replies gave '
            f'no cost), time: {totals["seconds"]} s']
+    out += ['', '## Learning from findings', '',
+            f'* reviews that fixed something: {totals["with_fixes"]}; '
+            f'source fixed: {totals["source_fixed"]}, no source: '
+            f'{totals["source_none"]}, not answered: '
+            f'{totals["learn_unanswered"]}']
     for level, one in numbers['levels'].items():
         by = ', '.join(f'{name} {count}' for name, count in
                        one['level_by'].items())

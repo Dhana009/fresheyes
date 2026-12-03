@@ -93,7 +93,10 @@ class HubValuesTest(unittest.TestCase):
                             'front-door.json')
         with open(path, encoding='utf-8') as handle:
             door = json.load(handle)
-        self.assertEqual(door, {'bin': support.BIN, 'version': '0.1.0'})
+        with open(os.path.join(support.REPO_ROOT, '.claude-plugin',
+                               'plugin.json'), encoding='utf-8') as handle:
+            version = json.load(handle)['version']
+        self.assertEqual(door, {'bin': support.BIN, 'version': version})
 
 
 if __name__ == '__main__':

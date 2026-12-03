@@ -27,3 +27,10 @@ Add `--check "a question"` (up to 10) for checks of your own. Run `{bin} review 
 * With the fresh fixer (the default), do not edit the work yourself while a cycle is open: the fixer makes the fixes.
 * When it waits for the person, tell them in one line. Only the person rules, by typing `fresheyes rule ...`.
 * `{bin} status <id>` shows where a review stands; the report path is in every output.
+
+**After a review, fix the source too.** When the work was made by following a skill, a plugin, a character or a rule
+file, each finding fixed in the work is that file's mistake as well, and it comes back unless that file changes. When
+the review ends, fix that file (the person allows the edit) and add the case to its tests as `evals/<case>/prompt.md`
+with `graders/criteria.md` (the form `claude plugin eval` runs), then record it:
+`{bin} learned <id> --source <file> --test <case folder>`. When nothing made it, record
+`{bin} learned <id> --none --why "..."`.

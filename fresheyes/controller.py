@@ -23,6 +23,7 @@ from fresheyes import context as context_lib
 from fresheyes import discovery
 from fresheyes import fixing
 from fresheyes import kinds
+from fresheyes import learn
 from fresheyes import levels
 from fresheyes import log
 from fresheyes import notices
@@ -338,6 +339,7 @@ def start_cycle(context, settings, kind_name, kind, request_abs,
         'checks': checks, 'start_warnings': warnings,
         'after_ask': log.asked_recently(store.project_root,
                                         options.get('session')),
+        'session': options.get('session'),
         'started_by': ('auto' if context.from_hook else 'plugin'
                        if kind.get('gate') == 'plugin' else 'request'),
         'fixer_option': fixer_option,
@@ -437,6 +439,7 @@ def output(context, cycle):
                         if cycle['state'] == WAITING else None),
         'warnings': _warnings(cycle), 'proposals': context.proposals,
         'report': store.report_path(cycle['cycle']),
+        'learn': learn.output(store, cycle),
     }
     extra = {'warnings': data['warnings'], 'late': cycle.get('late', []),
              'notes': context.notes, 'proposals': [
@@ -445,7 +448,8 @@ def output(context, cycle):
                      cycle['cycle'], store_lib.PROPOSALS)],
              'changes': context.changes, 'dropped': context.dropped,
              'ignored': cycle.get('ignored', []),
-             'waiting_for': data['waiting_for']}
+             'waiting_for': data['waiting_for'],
+             'learn': data['learn']['next'] if data['learn'] else None}
     text = report.build(store.target, cycle, findings, extra,
                         cycle['settings'])
     state.write_text(data['report'], text)
