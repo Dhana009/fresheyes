@@ -4,7 +4,9 @@ fresheyes is a Claude Code plugin that reviews work with fresh reviewers: sessio
 It sets the pass bar first, finds the problems once with several reviewers, then checks only whether each fix worked and whether it broke anything.
 It stops at three rounds and hands what is left to the person, and every rule it follows rests on a knowledge page shipped in `knowledge/`.
 
-**Status:** v0.2 in build on `build/v0.2` (v0.1.0 is the release). The design is `docs/design/v0.2/design.md`.
+**Status:** v0.2.0. 160 tests (158 run by default, 2 live tests with the real `claude`, run before release). It is tested
+live end to end: four agents that were never told about fresheyes each used it for their review, and each picked a
+level by risk; the hub tab; the weekly report; and the requirements review of v0.1.
 
 **What it reviews:** anything, given as one or more files in the project with `--work`: code, a script, a test plan,
 a doc, a screenshot (a file that is not text is read as it is, and the author makes its fixes). Save anything else
