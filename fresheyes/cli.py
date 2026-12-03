@@ -10,6 +10,7 @@ import json
 import os
 import sys
 
+from fresheyes import add_kind
 from fresheyes import check
 from fresheyes import constants
 from fresheyes import controller
@@ -65,6 +66,13 @@ def _parser():
     learning.add_argument('--why')
     registering = commands.add_parser('register', add_help=False)
     registering.add_argument('folder')
+    adding = commands.add_parser('add-kind', add_help=False)
+    adding.add_argument('--name', required=True)
+    adding.add_argument('--paths', action='append', required=True)
+    adding.add_argument('--check', action='append', dest='checks',
+                        required=True)
+    adding.add_argument('--level')
+    adding.add_argument('--project', action='store_true')
     return parser
 
 
@@ -127,6 +135,13 @@ def _learned(args, project_root):
             constants.EXIT_DONE)
 
 
+def _add_kind(args, project_root):
+    """fresheyes add-kind --name N --paths GLOB... --check Q... [--level L]
+    [--project]."""
+    return add_kind.add(project_root, args.name, args.paths, args.checks,
+                        args.level, args.project)
+
+
 def _register(args, project_root):
     """fresheyes register <folder>."""
     del project_root  # a layer is the user's, for every project
@@ -143,7 +158,7 @@ def _report(args, project_root):
 
 _COMMANDS = {'review': _review, 'decide': _decide, 'status': _status,
              'check': _check, 'register': _register, 'report': _report,
-             'learned': _learned}
+             'learned': _learned, 'add-kind': _add_kind}
 
 
 def main(argv, environ=None):
