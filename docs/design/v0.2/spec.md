@@ -196,6 +196,7 @@ fresheyes worth <id> yes|too_much|too_little". Each cycle end also adds the same
 | noisy share at any level | above 0.3 | read the overruled findings, and rewrite those perspectives |
 | ask passed share | above 0.5 | narrow `review_words` |
 | reviews after an ask, share of asks | below 0.2 | read the guide and the ask, and find why agents pass |
+| ask passed with no answer, share of asks | above 0.2 | reword `ask.md`: agents are going around it |
 
 4. A closing note: "missed counts only problems a later fresheyes review found. Before lowering a level because missed
    is low, check how many of its reviews were looked at again".
