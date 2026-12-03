@@ -143,7 +143,7 @@ A `review` that starts a new cycle in a session with an `ask` logged in the last
 |---|---|---|
 | `guide` | add the guide at session start | `true` |
 | `ask_on_subagent` | `ask`, `note` or `off` | `ask` |
-| `review_words` | the words and phrases that make a subagent task sound like a review | `["review","re-review","check","verify","audit","critique","inspect","assess","evaluate","proofread","QA","look over","find problems","find bugs","find issues","second opinion"]` |
+| `review_words` | the words and phrases that make a subagent task sound like a review. Bare words such as "check", "verify", "assess", "evaluate", "inspect" and "QA" are left out, because everyday helper tasks use them ("check where this function is used") | `["review","re-review","code review","audit","critique","proofread","look over","find problems","find bugs","find issues","find gaps","second opinion","check for problems","check for bugs","check for issues","check for errors","check for gaps","sanity check","verify the fix","verify the work"]` |
 
 ## 5. The log and the report
 
