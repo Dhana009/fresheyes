@@ -313,6 +313,7 @@ Settings are read once, when a cycle starts, and kept with it (`settings_hash`);
 | `request_messages` | most messages in a window with an anchor | 30 |
 | `request_messages_no_anchor` | messages taken when the work was not touched in this chat | 12 |
 | `request_chars` | the most characters kept of one message | 4000 |
+| `request_short_words` | messages of this many words or fewer are left out ("ok", "go on") | 3 |
 | `secret_patterns` | regular expressions masked in reports and the chat line | `["(?i)(api_?key\|secret\|token\|password)\s*[:=]\s*\S+", "sk-[A-Za-z0-9_-]{20,}", "gh[pousr]_[A-Za-z0-9]{36}", "AKIA[0-9A-Z]{16}", "-----BEGIN [A-Z ]*PRIVATE KEY-----"]` |
 
 **On the hub (plugboard).** `.claude-plugin/plugin.json` declares a `userConfig` field for every key above whose value

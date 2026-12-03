@@ -38,6 +38,7 @@
   "request_messages": 30,
   "request_messages_no_anchor": 12,
   "request_chars": 4000,
+  "request_short_words": 3,
   "break_context_lines": 10,
   "auto_review": true,
   "fixer": "fresh",

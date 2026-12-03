@@ -25,7 +25,8 @@ from fresheyes import settings as settings_lib
 from fresheyes import transcript
 
 _SETTINGS = {'request_before': 2, 'request_messages': 5,
-             'request_messages_no_anchor': 3, 'request_chars': 4000}
+             'request_messages_no_anchor': 3, 'request_chars': 4000,
+             'request_short_words': 3}
 
 
 def _meta(text, **flags):
@@ -183,7 +184,7 @@ class WindowTest(unittest.TestCase):
         self.assertEqual({key: defaults[key] for key in _SETTINGS},
                          {'request_before': 12, 'request_messages': 30,
                           'request_messages_no_anchor': 12,
-                          'request_chars': 4000})
+                          'request_chars': 4000, 'request_short_words': 3})
 
 
 class SessionRecordTest(unittest.TestCase):

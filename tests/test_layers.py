@@ -313,7 +313,8 @@ class HubTest(unittest.TestCase):
                       'levels', 'level_rules', 'review_words',
                       # v0.4 plan, design 7: in files only, not on the hub.
                       'request_before', 'request_messages',
-                      'request_messages_no_anchor', 'request_chars')}
+                      'request_messages_no_anchor', 'request_chars',
+                      'request_short_words')}
         self.assertEqual(set(fields), expected)
         for name, field in fields.items():
             self.assertIn(field['type'], ('boolean', 'number', 'string'), name)

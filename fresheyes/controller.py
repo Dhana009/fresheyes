@@ -732,6 +732,8 @@ def rule_level(cycle, on, level):
         levels.apply(cycle, level, every)
     except kinds.KindError as error:
         return str(error)
+    cycle['quoting'] = sorted(item for item in kinds.quoting_items(every)
+                              if item in cycle['pass_bar']['items'])
     if cycle['their_words'].get('source') == 'none':
         cycle['not_judged'] = [item for item in cycle['pass_bar']['items']
                                if kinds.is_request_item(item)]

@@ -37,23 +37,21 @@ _WRAPPED_PREFIXES = ('<command-name>', '<command-message>',
                      '<task-notification>', '[request interrupted by user')
 # fresheyes' own lines, which are rulings, not requests.
 _OWN_LINES = ('fresheyes rule', 'fresheyes worth')
-_SHORT_WORDS = 3
 
 
 def _entries(path):
     """Yields each JSON object in the transcript; skips broken lines."""
     try:
         with open(path, encoding='utf-8', errors='replace') as handle:
-            lines = handle.readlines()
-    except (OSError, TypeError):
+            for line in handle:
+                try:
+                    entry = json.loads(line)
+                except (ValueError, RecursionError):
+                    continue
+                if isinstance(entry, dict):
+                    yield entry
+    except (OSError, TypeError, MemoryError):
         return
-    for line in lines:
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(entry, dict):
-            yield entry
 
 
 def _content(entry):
@@ -88,12 +86,12 @@ def _queued(entry):
     return attachment if _typed_by_person(attachment) else None
 
 
-def person_text(entry):
+def person_text(entry, short_words):
     """Returns the text the person typed in an entry, or None.
 
     None for anything that is not a real message from the person, for
-    fresheyes' own ruling and worth lines, and for a message of three words
-    or fewer. A message sent while the agent was working counts too.
+    fresheyes' own ruling and worth lines, and for a message of short_words
+    words or fewer. A message sent while the agent was working counts too.
     """
     queued = _queued(entry)
     if queued is not None:
@@ -123,7 +121,7 @@ def person_text(entry):
         return None
     if text.lower().startswith(_OWN_LINES):
         return None
-    if len(text.split()) <= _SHORT_WORDS:
+    if len(text.split()) <= short_words:
         return None
     return text
 
@@ -152,7 +150,7 @@ def window(path, paths, settings):
         path: The transcript file, or None.
         paths: The work's project-relative paths.
         settings: The settings (request_before, request_messages,
-            request_messages_no_anchor, request_chars).
+            request_messages_no_anchor, request_chars, request_short_words).
 
     Returns:
         (messages oldest first, each cut at request_chars;
@@ -163,7 +161,7 @@ def window(path, paths, settings):
     for entry in _entries(path) if path else ():
         if anchor is None and _names_work(entry, paths):
             anchor = len(messages)
-        text = person_text(entry)
+        text = person_text(entry, settings['request_short_words'])
         if text is not None:
             messages.append(text)
     if anchor is None:
