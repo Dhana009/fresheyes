@@ -24,3 +24,11 @@ Asks held for a later version, with where each came from and why it waits.
     which hears nothing under the real hub on claude 2.1.335; that is plugboard's to fix;
   * plugboard's scripts/check-render.mjs flags the tab's render for reading the log with `$.fs` while drawing
     (slow-await); it drew in 69 ms live, but the rule asks to draw from state.
+
+## Found at the v0.4.0 release (2026-12-03)
+
+* The ask on review subagents does not fire with Claude Code 2.1.334: `tests/test_live.py` LiveAskTest fails on v0.3.0
+  and v0.4.0 alike (the Agent call runs as an async agent and no fresheyes log line is written). Find why the
+  PreToolUse "Agent|Task" hook does not run, then fix.
+* A ruling typed in a session whose project is not the reviewed project is refused ("has no cycle"): the
+  UserPromptSubmit hook looks only in the session's own project (docs/design/v0.4/plan.md, "Found while reviewing").

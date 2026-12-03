@@ -1,6 +1,6 @@
 {
   "name": "fresheyes",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Reviews any piece of work with fresh reviewers and ends: the pass bar first, one wide discovery round, then only \"is it fixed?\" and \"did the fix break anything?\", three rounds, then the person.",
   "homepage": "https://github.com/Dhana009/fresheyes",
   "repository": "https://github.com/Dhana009/fresheyes",

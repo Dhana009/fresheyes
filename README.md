@@ -4,8 +4,13 @@ fresheyes is a Claude Code plugin that reviews work with fresh reviewers: sessio
 It sets the pass bar first, finds the problems once with several reviewers, then checks only whether each fix worked and whether it broke anything.
 It stops at three rounds and hands what is left to the person, and every rule it follows rests on a knowledge page shipped in `knowledge/`.
 
-**Status:** v0.3.0. 172 tests (170 run by default, 2 live tests with the real `claude`, run before release). New in
-v0.3: a finding also improves the skill that caused it (below). Tested live: in 3 of 3 runs the agent saw the skill was
+**Status:** v0.4.0. 191 tests (189 run by default, 2 live tests with the real `claude`, run before release). New in
+v0.4: the work is judged against your own messages in the chat, not the agent's summary, and every finding about the
+request quotes your line (below). Tested live: a requirements list re-reviewed with the person's answers in the chat
+had 2 of its 3 missed needs found, each quoting the person. Known issue (also in v0.3.0, found at this release): with
+Claude Code 2.1.334 the ask on review subagents does not fire (live test `LiveAskTest` fails on v0.3.0 and v0.4.0
+alike); the guide in the session still tells agents to use fresheyes. New in v0.3: a finding also improves the skill
+that caused it (below). Tested live: in 3 of 3 runs the agent saw the skill was
 missing the rule, asked the person first, and after the yes fixed the skill and wrote its test case. v0.2 was tested
 live end to end: four agents that were never told about fresheyes each used it for their review, and each picked a
 level by risk; the hub tab; the weekly report; and the requirements review of v0.1.
