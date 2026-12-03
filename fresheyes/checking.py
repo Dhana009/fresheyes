@@ -176,10 +176,11 @@ def _apply_break(context, cycle, findings, answer, current, changed, shown):
     blocking = cycle['pass_bar']['blocking']
     number = cycle['round']
     change_ids, late_ids = [], []
+    request = merge.asked(cycle)
     for raw in answer['findings']:
         finding, why = merge.check(raw, raw.get('item'), where,
                                    cycle['pass_bar']['items'],
-                                   settings['break_context_lines'])
+                                   settings['break_context_lines'], request)
         if finding is None:
             context.dropped.append({'run': 'break-check',
                                     'item': raw.get('item'), 'why': why})
@@ -213,6 +214,7 @@ def _apply_break(context, cycle, findings, answer, current, changed, shown):
                      'severity': finding['severity'],
                      'quote': finding.get('quote'),
                      'absence': finding.get('absence'),
+                     'asked_quote': finding.get('asked_quote'),
                      'location': finding['location'],
                      'evidence': finding.get('evidence', ''),
                      'found_by': 1, 'status': 'open', 'failed_repairs': 0,

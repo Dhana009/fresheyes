@@ -78,7 +78,8 @@ def run(context, cycle):
     merged = merge.round_one(runs, merge.Where(context.work),
                              cycle['pass_bar'], cycle['cycle'],
                              settings['break_context_lines'],
-                             cycle['changed_lines'], items)
+                             cycle['changed_lines'], items,
+                             merge.asked(cycle))
     context.dropped.extend(merged['dropped'])
     verdicts = merged['verdicts']
     for item in cycle.get('not_judged') or []:

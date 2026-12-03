@@ -147,7 +147,7 @@ class RoundOneTest(unittest.TestCase):
 
     def test_request_file_is_on_every_card_and_first_in_the_report(self):
         """Harm: a work judged against a request nobody sees."""
-        s = scenario.Scenario(self)
+        s = scenario.Scenario(self, chat=None)
         s.write('Store files for ever.\n', 'request.md')
         s.fake.plan([clean('intent'), clean('ears')])
         out, _ = s.review(request='request.md')
@@ -176,7 +176,8 @@ class RoundOneTest(unittest.TestCase):
 
     def test_without_any_request_intent_is_not_judged(self):
         """Harm: intent judged against nothing, passed in silence."""
-        s = scenario.Scenario(self, work='# R\n\n1. It shall save.\n')
+        s = scenario.Scenario(self, work='# R\n\n1. It shall save.\n',
+                              chat=None)
         s.fake.plan([clean('ears')])
         out, code = s.review()
         self.assertEqual(s.cards('the intent checklist'), [])

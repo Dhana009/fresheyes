@@ -17,6 +17,7 @@ from fresheyes import learn
 from fresheyes import project
 from fresheyes import register
 from fresheyes import selfcheck
+from fresheyes import sessions
 from fresheyes import settings as settings_lib
 from fresheyes import weekly
 
@@ -72,13 +73,15 @@ def _print(data):
 
 def _review(args, project_root):
     """fresheyes review <id> [--request FILE], or review --work PATH...
-    [--ask TEXT | --request FILE] [--level L] [--why TEXT] [--check LINE...]
+    [--ask TEXT] [--request FILE] [--level L] [--why TEXT] [--check LINE...]
     [--fixer author] [--name NAME]."""
     options = {key: getattr(args, key) for key in
                ('work', 'ask', 'level', 'why', 'checks', 'fixer', 'name')}
     options['session'] = os.environ.get(constants.SESSION_ENV)
     return controller.review(project_root, args.target, args.request,
-                             options=options)
+                             options=options,
+                             transcript=sessions.transcript(
+                                 options['session']))
 
 
 def _decide(args, project_root):

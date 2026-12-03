@@ -230,6 +230,38 @@ def reply(structured):
     return {'answer': structured}
 
 
+def chat(folder, messages, tool_paths=(), name='transcript.jsonl'):
+    """Writes a Claude Code session transcript; returns its path.
+
+    messages are the person's typed messages, oldest first; a message given
+    as a dict is written as that entry. Each path in tool_paths adds an
+    assistant Write call naming it after the messages before it, as
+    (index, path): the call comes after messages[:index].
+    """
+    calls = dict(tool_paths)
+    lines = []
+    for index, message in enumerate(list(messages) + [None]):
+        if index in calls:
+            lines.append({'type': 'assistant', 'message': {
+                'role': 'assistant', 'content': [{
+                    'type': 'tool_use', 'id': f't{index}', 'name': 'Write',
+                    'input': {'file_path': '/x/' + calls[index],
+                              'content': 'draft'}}]}})
+        if message is None:
+            break
+        if isinstance(message, dict):
+            lines.append(message)
+            continue
+        lines.append({'type': 'user', 'origin': {'kind': 'human'},
+                      'promptSource': 'typed',
+                      'message': {'role': 'user', 'content': message}})
+    path = os.path.join(folder, name)
+    with open(path, 'w', encoding='utf-8') as out:
+        for line in lines:
+            out.write(json.dumps(line) + '\n')
+    return path
+
+
 def new_project(test):
     """Returns a new project folder (a real path), removed after the test."""
     folder = os.path.realpath(tempfile.mkdtemp(prefix='project-'))

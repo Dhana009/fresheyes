@@ -120,6 +120,7 @@ class RoundsTest(unittest.TestCase):
         late = finding('Blocker', 'Save a file and tell the person it saved',
                        5)
         late['item'] = 'intent.need'
+        late['asked_quote'] = scenario.ASK
         s.fake.plan([fixer(FIXED), fix_check({ONE: 'fixed', TWO: 'fixed'}),
                      break_check([late])])
         out, code = s.review()
@@ -338,6 +339,7 @@ class RoundsTest(unittest.TestCase):
         late = finding('Blocker', 'Save a file and tell the person it saved',
                        5)
         late['item'] = 'intent.need'
+        late['asked_quote'] = scenario.ASK
         s.fake.plan([fixer(FIXED), fix_check({ONE: 'fixed', TWO: 'fixed'}),
                      break_check([late])])
         out, _ = s.review()
@@ -355,6 +357,7 @@ class RoundsTest(unittest.TestCase):
         late = finding('Blocker', 'Save a file and tell the person it saved',
                        5)
         late['item'] = 'intent.need'
+        late['asked_quote'] = scenario.ASK
         s.fake.plan([fixer(FIXED), fix_check({ONE: 'fixed', TWO: 'fixed'}),
                      break_check([late])])
         out, _ = s.review()

@@ -1,20 +1,28 @@
 """The request a work is judged against (spec.md, Card: their_words).
 
-The text given with review --ask, else the file named by --request, else the
-work's own request section (the kind's request_from heading, in the first
-text file that has it); read once when a cycle starts. With none it is
-{"source": "none"} and the request items are reported not_judged.
+In order: the person's own messages in the caller's session (transcript.py:
+the window by the work, request_before and request_messages), else the file
+named by --request (for runs with no chat), else {"source": "none"} and the
+request items are reported not_judged. The author's --ask text and the work's
+own request section are never the request: the work's section stays part of
+the work, and --ask is shown in the report beside the person's words (v0.4
+plan, "The problem"). Read once when a cycle starts.
 """
 
 import re
 
 from fresheyes import state
+from fresheyes import transcript as transcript_lib
 
+CHAT = 'your messages in this chat'
+# Between two of the person's messages in their_words' text.
+SEPARATOR = '\n\n* * *\n\n'
 _HEADING = re.compile(r'^(#{1,6})\s+(.*?)\s*#*\s*$')
 
 
 def section(text, heading):
-    """Returns the text under a markdown heading, or None.
+    """Returns the text under a markdown heading, or None (the kind's
+    assumptions_from section, cause.py).
 
     The section runs to the next heading of the same or a higher level; the
     heading's words are compared without case.
@@ -36,30 +44,29 @@ def section(text, heading):
     return None
 
 
-def read(work, kind, request_file=None, request_name=None, ask=None):
-    """Returns their_words: {"source", "text"} or {"source": "none"}.
+def read(work, settings, request_file=None, request_name=None,
+         transcript=None):
+    """Returns their_words: {"source", "text"[, "window"]} or
+    {"source": "none"}.
 
     Args:
         work: The work (files.Work).
-        kind: The work's kind.
+        settings: The settings (the request_* keys).
         request_file: The absolute path given with --request, or None.
         request_name: How the request file is named in the card and report.
-        ask: The text given with --ask, or None.
+        transcript: The caller's session transcript, or None.
 
     Raises:
         ValueError: the request file cannot be read.
     """
-    if ask is not None and ask.strip():
-        return {'source': '--ask', 'text': ask}
+    messages, seen = transcript_lib.window(transcript, list(work.paths),
+                                           settings)
+    if messages:
+        return {'source': CHAT, 'text': SEPARATOR.join(messages),
+                'window': seen}
     if request_file:
         text = state.read_text(request_file)
         if text is None:
             raise ValueError(f'unreadable request: {request_file}')
         return {'source': request_name or request_file, 'text': text}
-    heading = kind.get('request_from')
-    for path in work.text_paths():
-        text = section(work.texts[path], heading)
-        if text:
-            return {'source': f'the work\'s "{heading}" section',
-                    'text': text}
     return {'source': 'none'}

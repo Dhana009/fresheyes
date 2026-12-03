@@ -40,6 +40,8 @@ def _finding_line(finding):
     else:
         absence = finding.get('absence') or {}
         said = f'missing: {absence.get("what", "")}'
+    if finding.get('asked_quote'):
+        said += f' (your words: "{finding["asked_quote"]}")'
     extra = [f'status {finding["status"]}']
     if finding.get('found_by'):
         extra.append(f'found by {finding["found_by"]}')
@@ -48,6 +50,19 @@ def _finding_line(finding):
     return (f'* `{finding.get("id", "")}` {finding["severity"]} '
             f'{finding["item"]}, {_where(finding)}: {said}. '
             f'{finding.get("evidence", "")} ({", ".join(extra)})')
+
+
+def _window_note(words):
+    """Returns how many of the person's messages their_words holds, and
+    where the window started."""
+    seen = words.get('window')
+    if not seen:
+        return ''
+    start = ('from a few before the work was first touched'
+             if seen.get('anchored') else 'the newest; the work was not '
+             'touched in this chat')
+    return (f' ({seen.get("messages")} of {seen.get("of")} messages, '
+            f'{start})')
 
 
 def build(target, cycle, findings, extra, settings):
@@ -71,12 +86,17 @@ def build(target, cycle, findings, extra, settings):
     out.append('## The request (their words)')
     out.append('')
     if words.get('source') == 'none':
-        out.append('No request: no --request file and no request section. '
-                   'The intent items are not judged.')
+        out.append('No request from the person: no messages of theirs in '
+                   'this chat and no --request file. The intent items are '
+                   'not judged.')
     else:
-        out.append(f'From {words["source"]}:')
+        out.append(f'From {words["source"]}{_window_note(words)}:')
         out.append('')
-        out.extend('> ' + line for line in words.get('text', '').splitlines())
+        out.extend(('> ' + line).rstrip()
+                   for line in words.get('text', '').splitlines())
+    if cycle.get('author_ask'):
+        out += ['', "The author's summary (--ask; shown, never judged "
+                    'against):', '', '> ' + cycle['author_ask']]
     out += ['', f'## State: {cycle["state"]} (cycle {cycle["cycle"]}, '
                 f'round {cycle["round"]})', '']
     if cycle.get('level'):

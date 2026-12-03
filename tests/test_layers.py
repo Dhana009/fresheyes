@@ -227,7 +227,7 @@ class LayersTest(unittest.TestCase):
     def test_a_secret_is_masked_in_the_report_and_the_chat_line(self):
         """Harm: a key leaked into a report."""
         s = scenario.Scenario(self, work=scenario.WORK.replace(
-            'Save a file', 'api_key = abcdef123456. Save a file'))
+            'Save a file', 'api_key = abcdef123456. Save a file'), chat=None)
         request = 'token=hunter22.md'
         s.write('Keep sk-' + 'a' * 24 + ' safe.\n', request)
         s.fake.plan([clean('intent'), clean('ears')])
@@ -310,7 +310,10 @@ class HubTest(unittest.TestCase):
                     for part in ('model', 'effort')}
         expected |= {key for key in defaults if key not in
                      ('model_command', 'kinds', 'secret_patterns', 'steps',
-                      'levels', 'level_rules', 'review_words')}
+                      'levels', 'level_rules', 'review_words',
+                      # v0.4 plan, design 7: in files only, not on the hub.
+                      'request_before', 'request_messages',
+                      'request_messages_no_anchor', 'request_chars')}
         self.assertEqual(set(fields), expected)
         for name, field in fields.items():
             self.assertIn(field['type'], ('boolean', 'number', 'string'), name)

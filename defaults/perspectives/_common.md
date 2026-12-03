@@ -17,6 +17,9 @@ Rules:
   "location" its file and line. A finding about something missing has "quote": null and an "absence": "words" is
   literal text that would be there if the missing thing existed, "after_line" the line it would follow, "what" what is
   missing. A finding you cannot quote or place this way is not a finding: leave it out.
+* "asked_quote" is null, except for the items your perspective says must quote the person: there it holds the
+  person's words the finding rests on, copied exactly from their_words (a short span). Code drops such a finding when
+  the words are not in their_words.
 * A file listed in card.not_text is not text (an image, say): read it as it is. A finding on it has "location" with
   its file and "line": null, "quote": null and "absence": null, and its evidence names what you saw.
 * Grade each finding by the severities on the card (Blocker, Major, Nit), and give its evidence in one sentence.

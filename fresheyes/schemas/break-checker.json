@@ -16,7 +16,8 @@
           "location",
           "quote",
           "absence",
-          "evidence"
+          "evidence",
+          "asked_quote"
         ],
         "properties": {
           "item": {
@@ -83,6 +84,12 @@
           },
           "evidence": {
             "type": "string"
+          },
+          "asked_quote": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       }

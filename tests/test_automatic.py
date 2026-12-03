@@ -36,7 +36,7 @@ def _write_event(s, name=TARGET):
 
 
 def _stop(s):
-    return {'cwd': s.project, 'session_id': 'sess'}
+    return s.stop_event()
 
 
 def _env():
@@ -108,7 +108,8 @@ class AutomaticReviewTest(unittest.TestCase):
 
     def test_automatic_pass_with_a_warning_wakes_and_starts_with_it(self):
         """Harm: a skipped check or a late Blocker passed in silence."""
-        s = scenario.Scenario(self, work='# R\n\n1. It shall save.\n')
+        s = scenario.Scenario(self, work='# R\n\n1. It shall save.\n',
+                              chat=None)
         queue.add(s.project, TARGET, 'write')
         s.fake.plan([clean('ears')])
         text = hook_review.handle(_stop(s), _env())

@@ -117,9 +117,15 @@ def read_perspective(path):
     knowledge = meta.get('knowledge') or []
     if isinstance(knowledge, str):
         knowledge = [knowledge]
+    quoting = meta.get('quotes_request') or []
+    if quoting == 'true':
+        quoting = ids
+    elif isinstance(quoting, str):
+        quoting = []
     return {'name': meta.get('name') or os.path.splitext(
                 os.path.basename(path))[0],
             'version': meta.get('version'), 'knowledge': knowledge,
+            'quotes_request': [one for one in quoting if one in ids],
             'items': items, 'text': text, 'body': body, 'path': path}
 
 
@@ -295,6 +301,16 @@ def level_row(kind, level):
     if not isinstance(row, dict):
         raise KindError(f'kind {kind.get("name")} has no level {level}')
     return row
+
+
+def quoting_items(every):
+    """Returns the items whose findings must quote the person's words: those
+    of perspectives whose front matter says quotes_request (true for all
+    their items, or a list of item ids; v0.4 plan, design 5)."""
+    found = set()
+    for perspective in every.values():
+        found.update(perspective.get('quotes_request') or [])
+    return found
 
 
 def is_request_item(item):

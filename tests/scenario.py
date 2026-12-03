@@ -21,6 +21,8 @@ Save a file and tell the person it saved.
 2. The system shall respond quickly.
 '''
 TARGET = 'docs/requirements.md'
+# The person's ask, typed in the chat (the request since v0.4).
+ASK = 'Save a file and tell the person it saved.'
 STORE = 'shall store the file and show Saved'
 QUICK = 'respond quickly'
 FIXED = WORK.replace('1. The system shall store the file and show Saved.',
@@ -40,10 +42,11 @@ V01_LEVELS = {'light': {'perspectives': ['intent', 'ears'], 'runs': 1},
 
 
 def finding(severity, quote=None, line=1, absence=None, evidence='why',
-            file=TARGET):
+            file=TARGET, asked_quote=None):
     """Returns one finding as a reviewer answers it."""
     return {'severity': severity, 'location': {'file': file, 'line': line},
-            'quote': quote, 'absence': absence, 'evidence': evidence}
+            'quote': quote, 'absence': absence, 'evidence': evidence,
+            'asked_quote': asked_quote}
 
 
 def discovery(items):
@@ -66,7 +69,7 @@ def clean(perspective):
 class Scenario:
     """A project, its target and a fake claude, for one test."""
 
-    def __init__(self, test, work=WORK, **settings):
+    def __init__(self, test, work=WORK, chat=(ASK,), **settings):
         self.test = test
         self.fake = support.FakeModel()
         values = dict({'retries': 0, 'deadline_s': 20,
@@ -77,6 +80,8 @@ class Scenario:
         self.project = support.new_project(test)
         self.write(work)
         self.store = store_lib.Store(self.project, TARGET)
+        self.transcript = (support.chat(support.new_project(test), chat)
+                           if chat else None)
 
     def write(self, text, name=TARGET):
         """Writes a file of the project."""
@@ -87,9 +92,16 @@ class Scenario:
         return state.read_text(os.path.join(self.project, *name.split('/')))
 
     def review(self, request=None, **kwargs):
-        """Runs review; returns (output, code)."""
+        """Runs review in the person's chat (self.transcript); returns
+        (output, code)."""
+        kwargs.setdefault('transcript', self.transcript)
         return controller.review(self.project, TARGET, request,
                                  cwd=self.project, **kwargs)
+
+    def stop_event(self):
+        """Returns the Stop hook's input for this chat."""
+        return {'cwd': self.project, 'session_id': 'sess',
+                'transcript_path': self.transcript}
 
     def cards(self, word=''):
         """Returns the cards of every call whose card holds word."""

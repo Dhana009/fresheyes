@@ -8,6 +8,8 @@ warnings, or fails with an error; else 0. So each change, decision or ruling
 wakes the writer at most once. A review it starts runs each wave of processes
 at once and starts a wave or a retry only when one more deadline_s fits in
 the hook's 1000 s; a killed hook leaves an incomplete round (context.py).
+The request is the person's own messages in the transcript the Stop hook's
+input names (request.py).
 """
 
 import os
@@ -60,7 +62,8 @@ def handle(data, environ, clock=time.monotonic):
         out, code = controller.review(project_root, target, None,
                                       from_hook=True,
                                       budget=budget(started, clock),
-                                      cwd=project_root)
+                                      cwd=project_root,
+                                      transcript=data.get('transcript_path'))
     except controller.ReviewError as error:
         return f'fresheyes: the automatic review of {target} failed: {error}'
     if code in (constants.EXIT_AUTHOR, constants.EXIT_PERSON) or (

@@ -51,8 +51,10 @@ class LogTest(unittest.TestCase):
 
     def review(self, target=None, **options):
         """Runs review in the --work form."""
+        transcript = options.pop('transcript', self.s.transcript)
         return controller.review(self.s.project, target, None,
-                                 cwd=self.s.project, options=options)
+                                 cwd=self.s.project, options=options,
+                                 transcript=transcript)
 
     def test_each_cycle_end_writes_one_line_with_every_field(self):
         """Harm: nothing to measure."""

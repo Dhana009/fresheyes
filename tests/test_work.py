@@ -47,8 +47,10 @@ class WorkTest(unittest.TestCase):
 
     def review(self, target=None, **options):
         """Runs review in the --work form; returns (output, code)."""
+        transcript = options.pop('transcript', self.s.transcript)
         return controller.review(self.s.project, target, None,
-                                 cwd=self.s.project, options=options)
+                                 cwd=self.s.project, options=options,
+                                 transcript=transcript)
 
     def calls(self, word):
         """Returns the fake's calls whose stdin holds a word."""

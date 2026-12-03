@@ -152,8 +152,8 @@ def _bar(cycle):
 def _shown(finding, proposals=None):
     """Returns a finding as a card shows it."""
     shown = {key: finding.get(key) for key in
-             ('id', 'item', 'severity', 'quote', 'absence', 'location',
-              'evidence')}
+             ('id', 'item', 'severity', 'quote', 'absence', 'asked_quote',
+              'location', 'evidence')}
     if proposals:
         shown['cause_proposals'] = proposals
     return shown

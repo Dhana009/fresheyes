@@ -13,7 +13,9 @@ a target waits for the person, one line is added to the prompt's context:
 "fresheyes: <target> waits for you (<reason>); <bin> status <target>; worth
 it? type fresheyes worth <target> yes|too_much|too_little", where <bin> is
 bin/fresheyes's full path (the bare word is not on the PATH).
-Also copies the hub's values. Never blocks: always exits 0.
+Also copies the hub's values and records the session's transcript path
+(sessions.py), so a review run from this session reads the person's own
+messages. Never blocks: always exits 0.
 """
 
 import json
@@ -26,6 +28,7 @@ from fresheyes import hook_input
 from fresheyes import log
 from fresheyes import queue
 from fresheyes import review_id
+from fresheyes import sessions
 from fresheyes import states
 from fresheyes import store as store_lib
 from fresheyes import userconfig
@@ -119,6 +122,7 @@ def main(raw, environ):
     project_root = hook_input.project_root(data, environ)
     lines = []
     try:
+        sessions.record(data.get('session_id'), data.get('transcript_path'))
         for words in lines_of(data.get('prompt'), _WORTH):
             lines.append(worth(project_root, words))
         for words in rulings(data.get('prompt')):

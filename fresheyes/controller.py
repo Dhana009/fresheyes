@@ -65,7 +65,7 @@ class ReviewError(ValueError):
 
 
 def review(project_root, target, request_file=None, from_hook=False,
-           budget=None, cwd=None, options=None):
+           budget=None, cwd=None, options=None, transcript=None):
     """Runs the next step of a review's cycle.
 
     Args:
@@ -78,6 +78,8 @@ def review(project_root, target, request_file=None, from_hook=False,
         options: The --work form's options: {"work": [paths], "name",
             "ask", "level", "why", "checks": [lines], "fixer"}, and the
             caller's "session" id, or None.
+        transcript: The caller's session transcript (the person's own
+            messages are the request, request.py), or None.
 
     Returns:
         (the command output, its exit code).
@@ -128,6 +130,7 @@ def review(project_root, target, request_file=None, from_hook=False,
             raise ReviewError(f'unreadable work: {", ".join(paths)}')
         context = context_lib.Context(store, work, from_hook, budget)
         context.request = (request_abs, request_file)
+        context.transcript = transcript
         before = _where(cycle)
         if not is_open:
             if cycle is not None and _unchanged(store, cycle, work):
@@ -184,11 +187,9 @@ def _check_options(options):
     """Checks the --work form's options.
 
     Raises:
-        ValueError: --ask with --request, an unknown level or fixer, or more
-            than 10 --check lines.
+        ValueError: an unknown level or fixer, or more than 10 --check
+            lines.
     """
-    if options.get('ask') and options.get('request'):
-        raise ValueError('give --ask or --request, not both')
     if options.get('level') and options['level'] not in kinds.LEVELS:
         raise ValueError(f'unknown level {options["level"]}: light, medium '
                          'or strong')
@@ -303,9 +304,10 @@ def start_cycle(context, settings, kind_name, kind, request_abs,
     settings = copy.deepcopy(settings)
     checks = list(carry.get('checks') or []) if carry else list(
         options.get('checks') or [])
-    words = carry_request or request_lib.read(context.work, kind,
-                                              request_abs, request_name,
-                                              options.get('ask'))
+    words = carry_request or request_lib.read(
+        context.work, settings, request_abs, request_name,
+        getattr(context, 'transcript', None))
+    ask = carry.get('author_ask') if carry else options.get('ask')
     if carry:
         level, level_by = carry['level'], carry['level_by']
         low, warnings = carry.get('level_floor'), []
@@ -337,6 +339,8 @@ def start_cycle(context, settings, kind_name, kind, request_abs,
         'why': report.mask(why, settings.get('secret_patterns'))[
             :_WHY_CHARS] if why else None,
         'checks': checks, 'start_warnings': warnings,
+        'author_ask': report.mask(ask, settings.get('secret_patterns'))
+                      if ask else None,
         'after_ask': log.asked_recently(store.project_root,
                                         options.get('session')),
         'session': options.get('session'),
@@ -354,6 +358,8 @@ def start_cycle(context, settings, kind_name, kind, request_abs,
     }
     every = kinds.with_own(kinds.perspectives(settings), checks)
     levels.apply(cycle, level, every)
+    cycle['quoting'] = sorted(item for item in kinds.quoting_items(every)
+                              if item in cycle['pass_bar']['items'])
     cycle['not_judged'] = ([item for item in cycle['pass_bar']['items']
                             if kinds.is_request_item(item)]
                            if words.get('source') == 'none' else [])
@@ -418,7 +424,7 @@ def _pass_warnings(cycle):
                          item.split('.', 1)[0]
                          for item in cycle.get('not_judged') or []})
         found.append(f'{", ".join(judged) or "intent"} not judged: no '
-                     'request was given')
+                     'request from the person')
     return found
 
 
@@ -543,8 +549,8 @@ def _rewritten(context, cycle, why):
     kind = kinds.kinds(settings_now).get(kind_name) or cycle['kind_def']
     request_abs, request_name = context.request
     old = cycle['their_words']
-    carry = (old if request_abs is None and old.get('source') != 'none' and
-             not old['source'].startswith('the work') else None)
+    carry = (old if request_abs is None and old.get('source') != 'none'
+             else None)
     return start_cycle(context, settings_now, kind_name, kind, request_abs,
                        request_name, carry_request=carry, carry=cycle)
 

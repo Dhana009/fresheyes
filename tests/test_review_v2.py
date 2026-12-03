@@ -51,8 +51,10 @@ class ReviewFixesTest(unittest.TestCase):
 
     def review(self, target=None, **options):
         """Runs review in the --work form."""
+        transcript = options.pop('transcript', self.s.transcript)
         return controller.review(self.s.project, target, None,
-                                 cwd=self.s.project, options=options)
+                                 cwd=self.s.project, options=options,
+                                 transcript=transcript)
 
     def mark_all(self, out):
         """Marks every unmarked finding fix."""
@@ -160,16 +162,16 @@ class ReviewFixesTest(unittest.TestCase):
     def test_kind_any_with_no_request_does_not_judge_asked(self):
         """Harm: work failed against a request nobody gave (V10)."""
         self.s.fake.plan([_clean('quick')])
-        out, _ = self.review(work=[_A], level='light')
+        out, _ = self.review(work=[_A], level='light', transcript=None)
         card = json.loads(self.s.fake.calls()[0]['prompt'])
         self.assertNotIn('quick.asked',
                          [item['id'] for item in card['checklist']])
         cycle = store_lib.Store(self.s.project, out['target']).latest()
         self.assertEqual(cycle['verdicts']['quick.asked'], 'not_judged')
-        self.assertIn('quick.asked not judged: no request was given',
+        self.assertIn('quick.asked not judged: no request from the person',
                       out['warnings'])
         self.s.fake.plan([_clean('correct')])
-        out, _ = self.review(work=[_B], level='medium')
+        out, _ = self.review(work=[_B], level='medium', transcript=None)
         cycle = store_lib.Store(self.s.project, out['target']).latest()
         self.assertEqual({item: verdict for item, verdict in
                           cycle['verdicts'].items()
@@ -179,7 +181,7 @@ class ReviewFixesTest(unittest.TestCase):
                           'asked.scope': 'not_judged'})
         self.assertNotIn('against the asked checklist',
                          json.dumps(self.s.fake.calls()))
-        self.assertIn('asked not judged: no request was given',
+        self.assertIn('asked not judged: no request from the person',
                       out['warnings'])
 
     def test_a_bad_work_path_is_refused_and_nothing_is_copied(self):
