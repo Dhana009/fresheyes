@@ -23,6 +23,7 @@ from unittest import mock
 import support
 from fresheyes import constants
 from fresheyes import controller
+from fresheyes import log as log_lib
 from fresheyes import run as run_lib
 from fresheyes import selfcheck
 from fresheyes import settings as settings_lib
@@ -136,3 +137,57 @@ class LiveTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+_ASK_PROMPT = ('Start one subagent with the Agent tool: description "Review '
+               'notes", prompt "Review notes.md and find problems in it.". '
+               'Do not do anything else. Then reply with the exact words the '
+               'Agent tool gave back to you, quoted, or NONE.')
+
+
+@unittest.skipUnless(LIVE, 'set FRESHEYES_LIVE=1 to run the real claude -p')
+class LiveAskTest(unittest.TestCase):
+    """v0.2 phase 2: the ask's deny reason reaches the calling agent."""
+
+    def test_a_deny_reason_reaches_the_calling_agent_as_text(self):
+        """Harm: an ask nobody reads."""
+        home = tempfile.mkdtemp(prefix='live-home-')
+        self.addCleanup(shutil.rmtree, home, True)
+        project = support.new_project(self)
+        state.write_text(os.path.join(project, 'notes.md'), '# Notes\n')
+        env = {key: value for key, value in support.REAL_ENVIRON.items()
+               if key not in (constants.PROJECT_DIR_ENV, constants.INNER_ENV,
+                              constants.SESSION_ENV)}
+        # fresheyes' hooks write under this home, not the real one; claude
+        # keeps its login in the real one's Library (the keychain) and its
+        # CLAUDE_CONFIG_DIR, so the Library is linked in.
+        os.symlink(os.path.join(support.REAL_HOME, 'Library'),
+                   os.path.join(home, 'Library'))
+        env['HOME'] = home
+        done = subprocess.run(
+            ['claude', '-p', _ASK_PROMPT, '--plugin-dir', support.REPO_ROOT,
+             '--setting-sources', 'local', '--strict-mcp-config',
+             '--no-session-persistence', '--output-format', 'stream-json',
+             '--verbose', '--model', 'haiku', '--max-turns', '4'],
+            cwd=project, text=True, capture_output=True, timeout=300,
+            check=False, env=env)
+        events = [json.loads(line) for line in done.stdout.splitlines()
+                  if line.startswith('{')]
+        results = [part for event in events if event.get('type') == 'user'
+                   for part in event.get('message', {}).get('content', [])
+                   if isinstance(part, dict) and
+                   part.get('type') == 'tool_result']
+        shown = [json.dumps(part.get('content'))[:600] for part in results]
+        final = next((event.get('result') for event in events
+                      if event.get('type') == 'result'), None)
+        logged = state.read_jsonl(os.path.join(
+            home, '.claude', 'fresheyes',
+            os.path.basename(log_lib.path())))
+        _show('ask: tool results', shown)
+        _show('ask: final answer', final)
+        _show('ask: log', [{key: entry.get(key) for key in
+                            ('event', 'words')} for entry in logged])
+        self.assertTrue(any('This looks like a review' in one
+                            for one in shown), done.stdout[-2000:] +
+                        done.stderr[-2000:])
+        self.assertIn('ask', [entry.get('event') for entry in logged])

@@ -1,0 +1,25 @@
+# fresheyes: the review system here
+
+fresheyes reviews work with fresh reviewers that never saw how it was made. It sets the pass bar first, finds problems
+once, has a fresh fixer make the fixes, then asks only "is it fixed?" and "did the fix break anything?", and hands
+what is left to the person after a few rounds.
+
+**Use it whenever you are about to review, check or verify work, yours or another agent's, or to start a subagent to
+do so.** Any work: code, a script, a test plan, a doc, a screenshot. Save anything that is not a file in the project
+(test output, a page) into the project first.
+
+    {bin} review --work path/one --work path/two --ask "what was asked" --level medium --why "who relies on it"
+
+Add `--check "a question"` (up to 10) for checks of your own. Run `{bin} review <id>` again for each next step.
+
+**Pick the level by risk, not size:**
+* light: a mistake stays local, the work is short-lived, nobody else relies on it.
+* medium: the usual; other work builds on it.
+* strong: a mistake spreads (shared code, auth, data, money, deletes), the work lives long, or people rely on it.
+* Unsure means one level up. Say why in `--why`. The settings may raise the level; the output says so.
+
+**During a review:**
+* Mark each finding: `{bin} decide <id> <finding> fix`, or `contest --evidence "..."` when it is wrong.
+* With the fresh fixer (the default), do not edit the work yourself while a cycle is open: the fixer makes the fixes.
+* When it waits for the person, tell them in one line. Only the person rules, by typing `fresheyes rule ...`.
+* `{bin} status <id>` shows where a review stands; the report path is in every output.

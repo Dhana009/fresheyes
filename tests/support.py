@@ -46,7 +46,8 @@ def clean_environ():
     env = dict(os.environ)
     for key in list(env):
         if (key.startswith(constants.OPTION_PREFIX) or
-                key in (constants.PROJECT_DIR_ENV, constants.INNER_ENV)):
+                key in (constants.PROJECT_DIR_ENV, constants.INNER_ENV,
+                        constants.SESSION_ENV)):
             del env[key]
     return env
 

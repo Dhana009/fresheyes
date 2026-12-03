@@ -310,7 +310,7 @@ class HubTest(unittest.TestCase):
                     for part in ('model', 'effort')}
         expected |= {key for key in defaults if key not in
                      ('model_command', 'kinds', 'secret_patterns', 'steps',
-                      'levels', 'level_rules')}
+                      'levels', 'level_rules', 'review_words')}
         self.assertEqual(set(fields), expected)
         for name, field in fields.items():
             self.assertIn(field['type'], ('boolean', 'number', 'string'), name)

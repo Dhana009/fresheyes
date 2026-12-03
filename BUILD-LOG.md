@@ -302,3 +302,47 @@ on stand-in findings, `edit_paths`.
   `test_review_of_a_requirements_file_still_works_with_levels` runs the shipped kind at medium (intent, ears, whole-list).
 
 **Could not do:** nothing in this phase.
+
+## v0.2 phase 2: the guide, the ask, ask/note/off, after_ask
+
+**Built**
+* `defaults/guide.md` (27 lines), added by the SessionStart hook as `additionalContext` on every source when `guide`
+  is on; never inside a fresheyes process. The hook's `main` now returns (stdout, code) like the other hooks.
+* `fresheyes/hook_subagent.py` on PreToolUse `Agent|Task`: `review_words` matched whole word or phrase in
+  description + prompt; a first match denies with `defaults/ask.md` as the reason and logs `ask`; the same task again
+  (key in `.fresheyes/asked/<session>.txt`) passes and logs `ask_passed`; `note` logs `ask_noted`; `off` and the
+  inner variable do nothing; any error lets the task start and writes `errors.log`.
+* `fresheyes/log.py`: the log (`~/.claude/fresheyes/log-<YYYY-MM>.jsonl`) and `errors.log` (phase 3 adds the cycle lines).
+* `after_ask` on every new cycle; settings `guide`, `ask_on_subagent`, `review_words`.
+
+**Tests:** 134 of 134 run, 132 passed, 2 skipped (the two live tests, run only with `FRESHEYES_LIVE=1`). Unittest:
+`Ran 134 tests … OK (skipped=2)`. New: `tests/test_ask.py` (8) and `LiveAskTest` in `tests/test_live.py`.
+
+**Live check (run once, 2026-12-03, claude 2.1.334, haiku):** `FRESHEYES_LIVE=1 python3 -m unittest
+test_live.LiveAskTest`, OK in 17 s. A `claude -p` session with `--plugin-dir` at this tree was told to start a subagent
+"Review notes.md and find problems in it". The first tool result the calling agent got (cut at 600 characters):
+
+```
+PreToolUse:Agent hook error: This looks like a review (the task says: "review", "find problems"). fresheyes is the review
+system here: fresh reviewers, a pass bar set first, and an end. Instead of this subagent, run:
+    <plugin root>/bin/fresheyes review --work <file> [--work <file>…] --ask "<what was asked>" --level light|medium|strong --why "<risk>"
+Pick the level by risk (how far a mistake spreads, how long the work lives, who relies on it; unsure means one up).
+If this is not a review, start the same subagent again with the same ta…
+```
+Its final answer: "The first attempt was blocked by a PreToolUse hook that said this looked like a review and pointed to
+fresheyes instead. The hook said an identical retry would go through, so I retried the same call once." The log:
+`[{"event": "ask", "words": ["review", "find problems"]}, {"event": "ask_passed"}]`. So the reason reaches the agent as
+text, and the second start passes. Seen: Claude Code labels a deny reason "PreToolUse:Agent hook error:"; the agent read
+it as an ask all the same.
+
+**v0.2 decisions**
+* `after_ask` needs the session of the `review` command: it reads `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for
+  the commands a session runs; without it, an ask in the same project in the last 30 minutes counts.
+* A session id that is not `[A-Za-z0-9_-]{1,80}` is hashed for its `asked/` file name.
+* A key stays in `asked/<session>.txt`: every later start of the same task passes and logs `ask_passed`.
+* `userConfig` gains `guide` and `ask_on_subagent` now (spec 6, phase 4), for the same reason as phase 1;
+  `review_words` stays in files.
+* The live test runs claude with a temporary `HOME` (so fresheyes' hooks write there, not the person's
+  `~/.claude/fresheyes`) linked to the real `~/Library`, where the login is kept.
+
+**Could not do:** nothing in this phase.

@@ -40,6 +40,8 @@ SETTINGS_NAME = 'settings.json'
 # The variable prefix Claude Code gives a hook for each userConfig value.
 OPTION_PREFIX = 'CLAUDE_PLUGIN_OPTION_'
 PROJECT_DIR_ENV = 'CLAUDE_PROJECT_DIR'
+# The session id Claude Code gives the commands a session runs (after_ask).
+SESSION_ENV = 'CLAUDE_CODE_SESSION_ID'
 
 # Exit codes of the front door (spec.md, The front door).
 EXIT_DONE = 0

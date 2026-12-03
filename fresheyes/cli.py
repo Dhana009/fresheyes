@@ -66,6 +66,7 @@ def _review(args, project_root):
     [--fixer author] [--name NAME]."""
     options = {key: getattr(args, key) for key in
                ('work', 'ask', 'level', 'why', 'checks', 'fixer', 'name')}
+    options['session'] = os.environ.get(constants.SESSION_ENV)
     return controller.review(project_root, args.target, args.request,
                              options=options)
 

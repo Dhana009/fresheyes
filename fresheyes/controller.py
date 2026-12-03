@@ -24,6 +24,7 @@ from fresheyes import discovery
 from fresheyes import fixing
 from fresheyes import kinds
 from fresheyes import levels
+from fresheyes import log
 from fresheyes import notices
 from fresheyes import queue
 from fresheyes import report
@@ -73,7 +74,8 @@ def review(project_root, target, request_file=None, from_hook=False,
         budget: See Context.
         cwd: The caller's working folder.
         options: The --work form's options: {"work": [paths], "name",
-            "ask", "level", "why", "checks": [lines], "fixer"}, or None.
+            "ask", "level", "why", "checks": [lines], "fixer"}, and the
+            caller's "session" id, or None.
 
     Returns:
         (the command output, its exit code).
@@ -333,6 +335,8 @@ def start_cycle(context, settings, kind_name, kind, request_abs,
         'why': report.mask(why, settings.get('secret_patterns'))[
             :_WHY_CHARS] if why else None,
         'checks': checks, 'start_warnings': warnings,
+        'after_ask': log.asked_recently(store.project_root,
+                                        options.get('session')),
         'fixer_option': fixer_option,
         'changed_lines': changed, 'their_words': words,
         'incomplete_tries': 0, 'incomplete_causes': [],

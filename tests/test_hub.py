@@ -83,12 +83,12 @@ class HubValuesTest(unittest.TestCase):
         if os.path.exists(path):
             os.remove(path)
         env = {constants.INNER_ENV: '1', 'HOME': os.path.expanduser('~')}
-        self.assertEqual(hook_session_start.main(env), 0)
+        self.assertEqual(hook_session_start.main(env), ('', 0))
         self.assertFalse(os.path.exists(path))
 
     def test_session_start_writes_the_front_door(self):
         """Harm: other plugins unable to find fresheyes."""
-        self.assertEqual(hook_session_start.main({}), 0)
+        self.assertEqual(hook_session_start.main({})[1], 0)
         path = os.path.join(os.path.expanduser('~'), '.claude', 'fresheyes',
                             'front-door.json')
         with open(path, encoding='utf-8') as handle:

@@ -1,12 +1,14 @@
-"""SessionStart hook: the front door's path and the hub's values.
+"""SessionStart hook: the guide, the front door's path and the hub's values.
 
 Run as: PYTHONPATH=<plugin root> python3 -m fresheyes.hook_session_start
 
 Writes ~/.claude/fresheyes/front-door.json ({"bin", "version"}) so other
 plugins find fresheyes, copies the userConfig values Claude Code gives this
 hook into userconfig.json (userconfig.py), and checks every target's timeout
-(person_timeout_days). Exits at once inside a process fresheyes started.
-Never blocks the session: always exits 0.
+(person_timeout_days). With the setting guide on, it adds defaults/guide.md
+to the session's context on every source (startup, resume, clear, compact;
+v0.2 spec part 4). Exits at once inside a process fresheyes started. Never
+blocks the session: always exits 0.
 """
 
 import json
@@ -16,7 +18,10 @@ import sys
 from fresheyes import constants
 from fresheyes import controller
 from fresheyes import hook_input
+from fresheyes import kinds
+from fresheyes import log
 from fresheyes import queue
+from fresheyes import settings as settings_lib
 from fresheyes import state
 from fresheyes import store as store_lib
 from fresheyes import userconfig
@@ -38,20 +43,39 @@ def check_timeouts(project_root):
         controller.check_timeout(store, store.latest())
 
 
+def guide_text():
+    """Returns defaults/guide.md with bin/fresheyes's full path."""
+    text = state.read_text(os.path.join(kinds.defaults_dir(), 'guide.md'))
+    if text is None:
+        raise ValueError('defaults/guide.md is missing')
+    return text.replace('{bin}', userconfig.bin_command())
+
+
 def main(environ, raw='{}'):
-    """Runs the hook; returns its exit code (always 0)."""
+    """Runs the hook; returns (stdout text, exit code), always exit 0."""
     if hook_input.inner(environ):
-        return 0
+        return '', 0
+    data = hook_input.read(raw)
+    project_root = hook_input.project_root(data, environ)
     try:
         state.write_json(state.user_file(constants.FRONT_DOOR_NAME),
                          front_door())
         userconfig.refresh(environ)
-        check_timeouts(hook_input.project_root(hook_input.read(raw),
-                                               environ))
+        check_timeouts(project_root)
     except (OSError, ValueError) as error:
         sys.stderr.write(f'fresheyes: session start: {error}\n')
-    return 0
+    try:
+        if not settings_lib.load(project_root).get('guide', True):
+            return '', 0
+        return json.dumps({'hookSpecificOutput': {
+            'hookEventName': 'SessionStart',
+            'additionalContext': guide_text()}}), 0
+    except (OSError, ValueError) as error:
+        log.error('hook_session_start', str(error))
+        return '', 0
 
 
 if __name__ == '__main__':
-    sys.exit(main(os.environ, sys.stdin.read()))
+    TEXT, CODE = main(os.environ, sys.stdin.read())
+    sys.stdout.write(TEXT)
+    sys.exit(CODE)

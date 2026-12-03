@@ -236,6 +236,23 @@
         "person"
       ],
       "default": "agent"
+    },
+    "guide": {
+      "type": "boolean",
+      "title": "Tell agents about fresheyes",
+      "description": "Add the short fresheyes guide to every session's context, so agents review with fresheyes.",
+      "default": true
+    },
+    "ask_on_subagent": {
+      "type": "string",
+      "title": "When a subagent task sounds like a review",
+      "description": "ask: stop it once and point the agent to fresheyes (the same task again goes through). note: let it start and only log it. off: do nothing.",
+      "options": [
+        "ask",
+        "note",
+        "off"
+      ],
+      "default": "ask"
     }
   }
 }
