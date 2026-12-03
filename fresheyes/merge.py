@@ -3,8 +3,9 @@
 spec.md, Merge: drop a finding whose item is not in the pass bar, whose file
 is not one of the work's paths (v0.2 spec part 1: an invented location),
 whose quote (runs of white space read as one space) is not in the work, or
-whose absence fails its rule; merge duplicates (same item and one quote holds the other,
-or for absences the same item and after_line) keeping the highest severity
+whose absence fails its rule; merge duplicates (same item and one quote
+holds the other, or for absences the same item and after_line) keeping the
+highest severity
 and that finding's evidence, found_by counting the runs; an item fails when
 any kept finding has it; findings at or above pass_blocking get ids
 c<cycle>-r1-<perspective>-<n>, numbered by severity then line; the rest are

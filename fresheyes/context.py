@@ -11,6 +11,7 @@ import json
 import os
 
 from fresheyes import files
+from fresheyes import measure
 from fresheyes import run as run_lib
 from fresheyes import settings as settings_lib
 from fresheyes import state
@@ -124,6 +125,7 @@ def run_jobs(context, jobs, settings, keep=None, cycle=None, phase=None):
                                    context.store.project_root,
                                    context.parallel(settings),
                                    lambda: context.fits(settings))
+        context.store.spend(outcomes)
         if keep is not None:
             keep(outcomes)
         return outcomes
@@ -133,14 +135,22 @@ def run_jobs(context, jobs, settings, keep=None, cycle=None, phase=None):
 
 
 def record(store, cycle, values, ended_by=None):
-    """Appends one round record to reviews.jsonl."""
+    """Appends one round record to reviews.jsonl, with what its processes
+    spent; the cycle's first record in an ended state also writes its
+    cycle_end line to the log (measure.py)."""
+    ended_before = any(one.get('cycle') == cycle['cycle'] and
+                       one.get('state') in states.ENDED
+                       for one in store.records())
     entry = {'cycle': cycle['cycle'], 'round': cycle['round'],
              'settings_hash': cycle['settings_hash'], 'fixed': [],
              'not_fixed': [], 'failed_repairs': {}, 'change_findings': [],
              'late_finds': [], 'state': cycle['state'],
              'ended_by': ended_by, 'tokens': 0, 'time': state.now()}
+    entry.update(store.take_spent())
     entry.update(values)
     store.append_record(entry)
+    if cycle['state'] in states.ENDED and not ended_before:
+        measure.cycle_end(store, cycle)
 
 
 def incomplete(context, cycle, phase, causes, tokens=0, fixer_budget=False):

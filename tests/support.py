@@ -146,8 +146,10 @@ with open(os.path.join(here, 'ends.jsonl'), 'a') as ends:
 if 'stdout' in step:
     sys.stdout.write(step['stdout'])
 elif answer is not None:
-    sys.stdout.write(json.dumps({{'type': 'result', 'result': '',
-                                 'structured_output': answer}}))
+    reply = {{'type': 'result', 'result': '', 'structured_output': answer}}
+    if 'cost' in step:
+        reply['total_cost_usd'] = step['cost']
+    sys.stdout.write(json.dumps(reply))
 sys.exit(step.get('exit', 0))
 '''
 

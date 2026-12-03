@@ -448,7 +448,8 @@ class RulingsTest(unittest.TestCase):
         text = self._prompt(s, 'hello')
         self.assertEqual(text, f'fresheyes: {TARGET} waits for you '
                                f'(contests); {userconfig.bin_command()} '
-                               f'status {TARGET}')
+                               f'status {TARGET}; worth it? type fresheyes '
+                               f'worth {TARGET} yes|too_much|too_little')
 
     def test_person_timeout_closes_the_cycle_at_the_next_status(self):
         """Harm: a cycle open for ever."""

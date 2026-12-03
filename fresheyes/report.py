@@ -11,6 +11,7 @@ import re
 from fresheyes import userconfig
 
 _MASK = '[masked]'
+_ENDED = ('passed', 'closed_unresolved', 'rewritten')
 
 
 def mask(text, patterns):
@@ -148,6 +149,9 @@ def chat_line(target, cycle, output, settings):
         parts.append(f'{len(output["open"])} open')
     if output.get('waiting_for'):
         parts.append(f'waits for you ({output["waiting_for"]})')
+    if state == 'waiting_for_person' or state in _ENDED:
+        parts.append(f'worth it? type fresheyes worth {target} '
+                     'yes|too_much|too_little')
     parts.append(f'report {output["report"]}')
     return mask('fresheyes: ' + ' · '.join(parts),
                 settings.get('secret_patterns'))

@@ -80,6 +80,8 @@
     "find issues",
     "second opinion"
   ],
+  "report_every_days": 7,
+  "missed_window_days": 14,
   "secret_patterns": [
     "(?i)(api_?key|secret|token|password)\\s*[:=]\\s*\\S+",
     "sk-[A-Za-z0-9_-]{20,}",

@@ -346,3 +346,45 @@ it as an ask all the same.
   `~/.claude/fresheyes`) linked to the real `~/Library`, where the login is kept.
 
 **Could not do:** nothing in this phase.
+
+## v0.2 phase 3: the log, cost, missed_from, worth, the report, the weekly notice, status --stats
+
+**Built**
+* `run.py`: each process's `total_cost_usd` (summed over its tries; a reply without one counts in `cost_missing`);
+  `store.py` adds up what a call's processes spent, and each round record carries `processes`, `cost_usd` and
+  `cost_missing`.
+* `fresheyes/measure.py`: the `cycle_end` line, written by the cycle's first record in an ended state, with every
+  field of spec 5 and `missed_from`.
+* `hook_prompt.py`: `fresheyes worth <id> yes|too_much|too_little` typed by the person is logged as `worth`; the
+  wait line and every waiting or ended chat line add "worth it? type fresheyes worth <id> yes|too_much|too_little".
+* `fresheyes/weekly.py` and `defaults/report-rules.json`: the report (totals, per level, the rules, the closing note),
+  `fresheyes report [--days N]`, and at session start the report when one is due, with one `info` notice (`notices.py`
+  takes a level; `hub.ts` sends info or warning). `status --stats` adds `week` (the totals and per-level numbers of
+  the last 7 days).
+* Settings `report_every_days`, `missed_window_days`.
+
+**Tests:** 144 of 144 run, 142 passed, 2 skipped (the live tests). Unittest: `Ran 144 tests … OK (skipped=2)`. New:
+`tests/test_measure.py` (10). `hooks/hub.ts` type-checks (`tsc --noEmit -p .`, no errors).
+
+**v0.2 decisions**
+* `cycle_end` adds four fields to spec 5's line: `paths` (missed and "looked at again" need the files, not only their
+  count), `state` (passed or not), `waits` (the reasons the cycle waited for the person: "sent to the person") and
+  `cost_missing`.
+* `cost_usd` is the sum of the costs the replies gave; it is null only when every process's reply lacked one, and
+  `cost_missing` counts the replies without one (spec 5: "null when a reply has none, and the report says how many").
+* `started_by`: `auto` for the automatic review hook, `plugin` for a kind whose gate is `plugin` (v0.1: reviewed only
+  when a plugin calls), else `request`.
+* `missed_from`: an earlier cycle counts when its `cycle_end` line (passed, same project, at most
+  `missed_window_days` old) was logged before this cycle started and shares a file; a round-1 Blocker or Major with a
+  quote counts when the whole line it sits on, as round 1 copied it, is a line of the earlier cycle's last copy of that
+  file and the quote is in that copy. Findings with no quote (absences, non-text files) never count.
+* Report: "reviews" counts finished cycles (`cycle_end` lines). Found blocking (the noisy share's divisor) is the
+  found Blockers and Majors. Over-picked share is printed at every level; the rule reads strong's.
+* `defaults/report-rules.json`: `{"metric", "above" or "below": value, "then"}`; metric names are
+  `over_picked_share.<level>`, `missed_count.<level>`, `noisy_share.<level>` and `noisy_share.any` (the highest
+  level's), `ask_passed_share`, `after_ask_share`. A number with no data prints "no data" and never trips.
+* A report is due when there is none and the log has lines in the last `report_every_days`, or when the newest is
+  that many days old and the log has lines on or after its date. Reports are per machine (all projects' lines).
+* `userConfig` gains `report_every_days` and `missed_window_days` now (spec 6, phase 4), as in phases 1 and 2.
+
+**Could not do:** nothing in this phase.

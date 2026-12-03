@@ -5,7 +5,8 @@ Run as: PYTHONPATH=<plugin root> python3 -m fresheyes.hook_session_start
 Writes ~/.claude/fresheyes/front-door.json ({"bin", "version"}) so other
 plugins find fresheyes, copies the userConfig values Claude Code gives this
 hook into userconfig.json (userconfig.py), and checks every target's timeout
-(person_timeout_days). With the setting guide on, it adds defaults/guide.md
+(person_timeout_days). It writes the weekly report when one is due
+(weekly.py). With the setting guide on, it adds defaults/guide.md
 to the session's context on every source (startup, resume, clear, compact;
 v0.2 spec part 4). Exits at once inside a process fresheyes started. Never
 blocks the session: always exits 0.
@@ -25,6 +26,7 @@ from fresheyes import settings as settings_lib
 from fresheyes import state
 from fresheyes import store as store_lib
 from fresheyes import userconfig
+from fresheyes import weekly
 
 
 def front_door():
@@ -65,7 +67,14 @@ def main(environ, raw='{}'):
     except (OSError, ValueError) as error:
         sys.stderr.write(f'fresheyes: session start: {error}\n')
     try:
-        if not settings_lib.load(project_root).get('guide', True):
+        settings = settings_lib.load(project_root)
+        weekly.run_if_due(settings)
+    except (OSError, ValueError, KeyError) as error:
+        log.error('hook_session_start: weekly report', str(error))
+        settings = None
+    try:
+        settings = settings or settings_lib.load(project_root)
+        if not settings.get('guide', True):
             return '', 0
         return json.dumps({'hookSpecificOutput': {
             'hookEventName': 'SessionStart',

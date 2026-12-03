@@ -1,0 +1,27 @@
+[
+  {
+    "metric": "over_picked_share.strong",
+    "above": 0.6,
+    "then": "lower strong's runs, or tighten `level_rules`"
+  },
+  {
+    "metric": "missed_count.light",
+    "above": 0,
+    "then": "add a `level_rules` floor for those paths"
+  },
+  {
+    "metric": "noisy_share.any",
+    "above": 0.3,
+    "then": "read the overruled findings, and rewrite those perspectives"
+  },
+  {
+    "metric": "ask_passed_share",
+    "above": 0.5,
+    "then": "narrow `review_words`"
+  },
+  {
+    "metric": "after_ask_share",
+    "below": 0.2,
+    "then": "read the guide and the ask, and find why agents pass"
+  }
+]

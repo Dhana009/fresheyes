@@ -38,6 +38,7 @@ from fresheyes import state
 from fresheyes import states
 from fresheyes import store as store_lib
 from fresheyes import userconfig
+from fresheyes import weekly
 
 PASSED = states.PASSED
 CLOSED = states.CLOSED
@@ -337,6 +338,8 @@ def start_cycle(context, settings, kind_name, kind, request_abs,
         'checks': checks, 'start_warnings': warnings,
         'after_ask': log.asked_recently(store.project_root,
                                         options.get('session')),
+        'started_by': ('auto' if context.from_hook else 'plugin'
+                       if kind.get('gate') == 'plugin' else 'request'),
         'fixer_option': fixer_option,
         'changed_lines': changed, 'their_words': words,
         'incomplete_tries': 0, 'incomplete_causes': [],
@@ -465,19 +468,22 @@ def status(project_root, target, cwd=None):
 
 
 def stats(project_root):
-    """Returns how the project's cycles ended: by round, person, rewrite or
-    timeout, and how many are still open."""
+    """Returns how the project's cycles ended (by round, person, rewrite or
+    timeout), and the log's counts of the last 7 days (v0.2 spec part 5)."""
     counts = {}
+    settings = settings_lib.load(project_root)
+    week = weekly.measures(log.read(7), settings['missed_window_days'])
+    week = {'totals': week['totals'], 'levels': week['levels']}
     root = os.path.join(state.state_root(project_root), 'targets')
     if not os.path.isdir(root):
-        return {'stats': counts}
+        return {'stats': counts, 'week': week}
     for folder in sorted(os.listdir(root)):
         for entry in state.read_jsonl(os.path.join(root, folder,
                                                    store_lib.RECORDS)):
             ended = entry.get('ended_by')
             if ended:
                 counts[ended] = counts.get(ended, 0) + 1
-    return {'stats': counts}
+    return {'stats': counts, 'week': week}
 
 
 def advance(context, cycle):

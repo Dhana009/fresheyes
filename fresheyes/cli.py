@@ -17,6 +17,7 @@ from fresheyes import project
 from fresheyes import register
 from fresheyes import selfcheck
 from fresheyes import settings as settings_lib
+from fresheyes import weekly
 
 
 class _Parser(argparse.ArgumentParser):
@@ -50,6 +51,8 @@ def _parser():
     status.add_argument('--stats', action='store_true')
     checking = commands.add_parser('check', add_help=False)
     checking.add_argument('--isolation', action='store_true')
+    reporting = commands.add_parser('report', add_help=False)
+    reporting.add_argument('--days', type=int)
     registering = commands.add_parser('register', add_help=False)
     registering.add_argument('folder')
     return parser
@@ -105,8 +108,16 @@ def _register(args, project_root):
     return register.register(args.folder), constants.EXIT_DONE
 
 
+def _report(args, project_root):
+    """fresheyes report [--days N]: writes the report now."""
+    if args.days is not None and args.days < 1:
+        raise ValueError('--days must be 1 or more')
+    settings = settings_lib.load(project_root)
+    return {'report': weekly.write(settings, args.days)}, constants.EXIT_DONE
+
+
 _COMMANDS = {'review': _review, 'decide': _decide, 'status': _status,
-             'check': _check, 'register': _register}
+             'check': _check, 'register': _register, 'report': _report}
 
 
 def main(argv, environ=None):

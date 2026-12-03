@@ -49,6 +49,7 @@ def wait(cycle, reason, now):
     cycle['state'] = WAITING
     cycle['waiting_reason'] = reason
     cycle['waiting_since'] = now
+    cycle.setdefault('waits', []).append(reason)
 
 
 def end_of_round(cycle, findings, now):

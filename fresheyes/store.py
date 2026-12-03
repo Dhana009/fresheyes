@@ -58,6 +58,11 @@ def _update_index(project_root, ident, paths, is_open):
         state.write_json(index_path(project_root), index)
 
 
+def new_spent():
+    """Returns nothing spent: processes, their cost, replies with none."""
+    return {'processes': 0, 'cost_usd': 0.0, 'cost_missing': 0}
+
+
 class Store:
     """The files of one review."""
 
@@ -65,6 +70,20 @@ class Store:
         self.project_root = project_root
         self.target = state.target_path(target)
         self.dir = state.target_dir(project_root, self.target)
+        self.spent = new_spent()
+
+    def spend(self, outcomes):
+        """Adds what processes spent, until the next round record."""
+        for outcome in outcomes:
+            self.spent['processes'] += outcome.tries
+            self.spent['cost_usd'] += outcome.cost
+            self.spent['cost_missing'] += outcome.cost_missing
+
+    def take_spent(self):
+        """Returns what processes spent since the last round record, and
+        starts again from nothing."""
+        spent, self.spent = self.spent, new_spent()
+        return spent
 
     def paths(self):
         """Returns the work's project-relative paths: work.json's, else the

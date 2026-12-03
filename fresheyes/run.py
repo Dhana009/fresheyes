@@ -84,12 +84,15 @@ class Job:
 
 @dataclasses.dataclass
 class Outcome:
-    """What one job ended with: an answer, or an error; its tries and the
-    tokens it used."""
+    """What one job ended with: an answer, or an error; its tries, the
+    tokens it used, its cost in USD (total_cost_usd, summed over the tries
+    that reported one) and how many tries reported no cost."""
     answer: Optional[dict]
     error: Optional[str]
     tries: int = 1
     tokens: int = 0
+    cost: float = 0.0
+    cost_missing: int = 0
 
 
 def base_command(value):
@@ -386,27 +389,33 @@ def run_one(job, settings, project_root):
     except subprocess.TimeoutExpired:
         kill_group(process)
         process.communicate()
-        return Outcome(None, f'no answer within {deadline} seconds')
+        return Outcome(None, f'no answer within {deadline} seconds',
+                       cost_missing=1)
     finally:
         kill_group(process)
         with _RUNNING_LOCK:
             _RUNNING.discard(process)
+    reply = parse(stdout)
+    cost = reply.get('total_cost_usd') if reply else None
+    spent = ({'cost': float(cost)} if isinstance(cost, (int, float)) and
+             not isinstance(cost, bool) else {'cost_missing': 1})
     if process.returncode != 0:
         return Outcome(None, f'exited with code {process.returncode}: '
-                             f'{_excerpt(stderr or stdout)}')
-    reply = parse(stdout)
+                             f'{_excerpt(stderr or stdout)}', **spent)
     if reply is None:
-        return Outcome(None, f'the reply is not JSON: {_excerpt(stdout)}')
+        return Outcome(None, f'the reply is not JSON: {_excerpt(stdout)}',
+                       **spent)
     tokens = _tokens(reply)
     answer = reply.get(_RESULT_KEY)
     if answer is None:
         return Outcome(None, 'no structured answer: '
-                             f'{_excerpt(str(reply.get("result", "")))}')
+                             f'{_excerpt(str(reply.get("result", "")))}',
+                       tokens=tokens, **spent)
     wrong = schema_lib.errors(answer, job.schema)
     if wrong:
         return Outcome(None, 'the answer is outside its schema: ' +
-                       '; '.join(wrong[:5]))
-    return Outcome(answer, None, tokens=tokens)
+                       '; '.join(wrong[:5]), tokens=tokens, **spent)
+    return Outcome(answer, None, tokens=tokens, **spent)
 
 
 def _tokens(reply):
@@ -434,6 +443,8 @@ def run_with_retries(job, settings, project_root, fits=None):
     tries = 1 + max(0, int(settings.get('retries', 0)))
     outcome = Outcome(None, 'not run', 0)
     used = 0
+    cost = 0.0
+    missing = 0
     for attempt in range(1, tries + 1):
         if attempt > 1 and fits is not None and not fits():
             outcome.error = f'{outcome.error}; no time left for a retry'
@@ -442,10 +453,14 @@ def run_with_retries(job, settings, project_root, fits=None):
             copy_text(job.run_folder, path, text)
         outcome = run_one(job, settings, project_root)
         used += outcome.tokens
+        cost += outcome.cost
+        missing += outcome.cost_missing
         outcome.tries = attempt
         if outcome.error is None:
             break
     outcome.tokens = used
+    outcome.cost = cost
+    outcome.cost_missing = missing
     return outcome
 
 

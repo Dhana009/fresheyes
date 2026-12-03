@@ -253,6 +253,18 @@
         "off"
       ],
       "default": "ask"
+    },
+    "report_every_days": {
+      "type": "number",
+      "title": "Days between weekly reports",
+      "description": "fresheyes writes its report of what reviews cost, caught and missed at the first session start after this many days.",
+      "default": 7
+    },
+    "missed_window_days": {
+      "type": "number",
+      "title": "Days a later finding counts as missed",
+      "description": "How far back a later review finding a Blocker or Major on an unchanged line counts as missed by the earlier review.",
+      "default": 14
     }
   }
 }

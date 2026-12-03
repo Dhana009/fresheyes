@@ -3,7 +3,7 @@
  *
  * fresheyes is Python; this module does only the hub's part (spec.md, "On the hub"). In session.start it says hello,
  * so the hub shows every plugin.json userConfig field on its Home. When a turn completes, it sends each new line of
- * ~/.claude/fresheyes/notices.jsonl to the hub as a warning (a toast without the hub). The controller writes one line
+ * ~/.claude/fresheyes/notices.jsonl to the hub at its level, info or warning (a toast without the hub). The controller writes one line
  * for each move into waiting_for_person and each pass with warnings, whichever path ran review: the turn in which the
  * author ran fresheyes itself, and the turn the automatic review's wake starts, both complete, so this one event covers
  * both. Each notice is sent once (by its id), and only notices written since this module started.
@@ -24,6 +24,7 @@ let since = ''
 interface Notice {
   id?: unknown
   time?: unknown
+  level?: unknown
   title?: unknown
   body?: unknown
 }
@@ -72,7 +73,7 @@ async function sendNotices($: EngineInterface): Promise<void> {
     if (id === undefined || sent.has(id) || time < since) continue
     sent.add(id)
     await hubNotify($, {
-      level: 'warning',
+      level: notice.level === 'info' ? 'info' : 'warning',
       title: String(notice.title ?? 'fresheyes').slice(0, TITLE_MAX),
       body: String(notice.body ?? '').slice(0, BODY_MAX),
     })

@@ -334,7 +334,8 @@ class HubTest(unittest.TestCase):
         start = text.index("on('session.start'")
         end = text.index("on('turn.complete'")
         self.assertIn('hubHello($', text[start:end])
-        self.assertIn("level: 'warning'", text)
+        self.assertIn("level: notice.level === 'info' ? 'info' : 'warning'",
+                      text)
         self.assertIn('notices.jsonl', text)
         self.assertIn('Copyright (c) 2026 Plagemes', text)
         self.assertIn('// #region @vendored shared/hub-client.ts', text)
