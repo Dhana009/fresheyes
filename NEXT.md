@@ -27,8 +27,9 @@ Asks held for a later version, with where each came from and why it waits.
 
 ## Found at the v0.4.0 release (2026-12-03)
 
-* The ask on review subagents does not fire with Claude Code 2.1.334: `tests/test_live.py` LiveAskTest fails on v0.3.0
-  and v0.4.0 alike (the Agent call runs as an async agent and no fresheyes log line is written). Find why the
-  PreToolUse "Agent|Task" hook does not run, then fix.
+* The live test LiveAskTest fails on v0.3.0 and v0.4.0 alike, but the ask itself works in a real install (checked
+  2026-12-03 on Claude Code 2.1.334: PreToolUse:Agent returned "fresheyes asks…" and the agent ran fresheyes). The
+  test's setup (temporary HOME, `--setting-sources local`, `--plugin-dir`) is what fails: find why its hook does not
+  run there, and fix the test.
 * A ruling typed in a session whose project is not the reviewed project is refused ("has no cycle"): the
   UserPromptSubmit hook looks only in the session's own project (docs/design/v0.4/plan.md, "Found while reviewing").
