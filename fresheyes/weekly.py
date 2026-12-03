@@ -68,7 +68,9 @@ def measures(lines, window):
     """
     ends = [one for one in lines if one.get('event') == 'cycle_end']
     asks = sum(1 for one in lines if one.get('event') == 'ask')
-    passed_asks = sum(1 for one in lines if one.get('event') == 'ask_passed')
+    unanswered = sum(1 for one in lines if one.get('event') == 'ask_passed')
+    declined = sum(1 for one in lines if one.get('event') == 'ask_declined')
+    passed_asks = unanswered + declined
     worth = {(one.get('project'), one.get('id'), one.get('cycle')):
              one.get('answer') for one in lines
              if one.get('event') == 'worth'}
@@ -77,7 +79,9 @@ def measures(lines, window):
     known = [one['cost_usd'] for one in ends
              if isinstance(one.get('cost_usd'), (int, float))]
     totals = {
-        'asks': asks, 'asks_passed': passed_asks, 'reviews': len(ends),
+        'asks': asks, 'asks_passed': passed_asks,
+        'asks_declined': declined, 'asks_unanswered': unanswered,
+        'reviews': len(ends),
         'after_ask': sum(1 for one in ends if one.get('after_ask')),
         'passed': sum(1 for one in ends if one.get('state') == 'passed'),
         'sent_to_person': sum(1 for one in ends if one.get('waits')),
@@ -122,6 +126,7 @@ def measures(lines, window):
     noisy = [one['noisy_share'] for one in levels.values()
              if one['noisy_share'] is not None]
     metrics = {'ask_passed_share': _share(passed_asks, asks),
+               'ask_unanswered_share': _share(unanswered, asks),
                'after_ask_share': _share(totals['after_ask'], asks),
                'noisy_share.any': max(noisy) if noisy else None}
     for level, one in levels.items():
@@ -157,8 +162,9 @@ def build(lines, days, window, today):
     totals = numbers['totals']
     out = [f'# fresheyes report, {today}', '',
            f'The last {days} days of the log.', '', '## Totals', '',
-           f'* asks: {totals["asks"]}, passed by starting the same subagent '
-           f'again: {totals["asks_passed"]}',
+           f'* asks: {totals["asks"]}, passed: {totals["asks_passed"]} '
+           f'(answered "Not a review:": {totals["asks_declined"]}, started '
+           f'again with no answer: {totals["asks_unanswered"]})',
            f'* reviews: {totals["reviews"]}, of them after an ask: '
            f'{totals["after_ask"]}',
            f'* passed: {totals["passed"]}, sent to the person: '

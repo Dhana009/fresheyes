@@ -23,5 +23,10 @@
     "metric": "after_ask_share",
     "below": 0.2,
     "then": "read the guide and the ask, and find why agents pass"
+  },
+  {
+    "metric": "ask_unanswered_share",
+    "above": 0.2,
+    "then": "reword `ask.md`: agents are going around it"
   }
 ]

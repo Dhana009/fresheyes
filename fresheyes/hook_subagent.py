@@ -4,10 +4,13 @@ a review (v0.2 spec part 4).
 Run as: PYTHONPATH=<plugin root> python3 -m fresheyes.hook_subagent
 
 The task is tool_input.description, a new line, and tool_input.prompt. When
-it holds one of review_words (whole word or phrase, any case) and this task
-was not asked about before in this session, the hook denies the start once
-with the ask (defaults/ask.md) as its reason, so the calling agent reads it,
-and logs "ask". The same task again is let through and logged "ask_passed".
+it holds one of review_words (whole word or phrase, any case): a description
+starting "Not a review:" (any case) is the agent's answer to the ask, let
+through and logged "ask_declined"; else, when this task was not asked about
+before in this session, the hook denies the start once with the ask
+(defaults/ask.md, a question) as its reason, so the calling agent reads it,
+and logs "ask"; the same task again, with no answer, is let through and
+logged "ask_passed".
 With ask_on_subagent "note" it lets the task start and logs "ask_noted";
 with "off", or inside a fresheyes process, it does nothing. The log keeps a
 hash of the task and the matched words, never the task. Any error lets the
@@ -28,6 +31,7 @@ from fresheyes import state
 from fresheyes import userconfig
 
 _ASKED = 'asked'
+DECLINED = 'not a review:'
 
 
 def matched_words(text, words):
@@ -74,6 +78,10 @@ def decide(data, environ):
     key = hashlib.sha256(text.encode('utf-8')).hexdigest()
     session = data.get('session_id') or ''
     common = {'session': session, 'project': project_root, 'text_hash': key}
+    if str(given.get('description') or '').strip().lower().startswith(
+            DECLINED):
+        log.append('ask_declined', words=words, **common)
+        return None
     path = asked_file(project_root, session)
     seen = set((state.read_text(path) or '').split())
     if key in seen:

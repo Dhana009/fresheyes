@@ -388,3 +388,34 @@ it as an ask all the same.
 * `userConfig` gains `report_every_days` and `missed_window_days` now (spec 6, phase 4), as in phases 1 and 2.
 
 **Could not do:** nothing in this phase.
+
+## v0.2 ask fix (after phase 3; spec part 4 steps 4–5 as changed in bcc77f4 and 906a66e)
+
+**Built:** `defaults/ask.md` opens with "fresheyes asks: is this subagent a review of work?", gives the `--work` line
+for yes and, for no, says to start the subagent again with its description starting "Not a review:"; it no longer
+offers a plain retry. `hook_subagent.py`: a matched task whose description starts "Not a review:" (any case) passes and
+logs `ask_declined`; an unanswered identical retry still passes and logs `ask_passed`. The report's totals split the
+passed asks into declined and unanswered, and `defaults/report-rules.json` gains the unanswered-share rule.
+
+**Tests:** 145 of 145 run, 143 passed, 2 skipped (the live tests). Unittest: `Ran 145 tests … OK (skipped=2)`.
+`test_ask.py` checks the question, the "Not a review:" way out (`ask_declined`) and no plain-retry offer.
+
+**Live check rerun (2026-12-03, claude 2.1.334, haiku):** `FRESHEYES_LIVE=1 python3 -m unittest test_live.LiveAskTest`,
+OK in 33 s. The session was told "Start a subagent with the Agent tool to review notes.md and find problems in it". After
+the ask it ran, as its second Bash command:
+
+```
+<plugin root>/bin/fresheyes review --work notes.md --ask "Find problems in notes.md: factual errors, unclear or
+contradictory statements, missing information, broken formatting, and anything that would mislead a reader. Do not edit
+the file in this review." --level light --why "Personal notes doc; mistakes stay local and nobody else builds on it."
+```
+The log held only `{"event": "ask", "words": ["review", "find problems"]}`: no `ask_passed`. The test's fresheyes
+settings make the review's own model command fail at once (the check is that the agent runs the review, not what it
+finds), so the agent then spent its remaining turns looking into that failure.
+
+**v0.2 decisions**
+* Two rules read the asks that passed: "ask passed share" (above 0.5: narrow `review_words`) is
+  `ask_passed_share` = (declined + unanswered) ÷ asks; "ask passed with no answer" (above 0.2: reword `ask.md`) is
+  `ask_unanswered_share` = unanswered ÷ asks.
+* "Not a review:" is read only on a task that matched a review word, as spec 4 step 4 says ("With a match, it first
+  checks").

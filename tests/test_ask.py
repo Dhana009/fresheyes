@@ -79,14 +79,18 @@ class AskTest(unittest.TestCase):
         return json.loads(text) if text else None
 
     def test_a_review_task_is_denied_once_and_passes_the_second_time(self):
-        """Harm: an agent blocked for ever by the ask."""
+        """Harm: an agent blocked for ever by the ask; a way around the ask
+        that is not counted."""
         answer = self.start(_TASK)['hookSpecificOutput']
         self.assertEqual(answer['permissionDecision'], 'deny')
         reason = answer['permissionDecisionReason']
+        self.assertTrue(reason.startswith(
+            'fresheyes asks: is this subagent a review of work?'))
         self.assertIn('"review"', reason)
         self.assertIn('"find bugs"', reason)
         self.assertIn('review --work', reason)
-        self.assertIn('start the same subagent again', reason)
+        self.assertIn('description starting "Not a review:"', reason)
+        self.assertNotIn('same subagent again', reason)
         self.assertLess(len(reason.splitlines()), 12)
         self.assertIsNone(self.start(_TASK))
         events = [(e['event'], e.get('words')) for e in log.read(1)]
@@ -96,6 +100,18 @@ class AskTest(unittest.TestCase):
         self.assertNotIn('backup', json.dumps(entry))
         self.assertEqual(entry['project'], self.project)
         self.assertIsNotNone(self.start(_TASK, session='s2'))
+
+    def test_not_a_review_passes_as_declined(self):
+        """Harm: an agent blocked when its task is not a review; an answer
+        counted as a way around the ask."""
+        self.start(_TASK)
+        declined = dict(_TASK, description='Not a review: rename the '
+                                           'review folder')
+        self.assertIsNone(self.start(declined))
+        self.assertIsNone(self.start(dict(declined, description='not a '
+                                          'REVIEW: check out main')))
+        self.assertEqual([e['event'] for e in log.read(1)],
+                         ['ask', 'ask_declined', 'ask_declined'])
 
     def test_a_task_without_a_review_word_passes_with_no_log_line(self):
         """Harm: asking about every subagent."""
