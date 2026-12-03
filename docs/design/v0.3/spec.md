@@ -28,8 +28,10 @@ disabled, naming it. fresheyes adds no check of its own. The README's install se
 
 ```
 **After a review, fix the source too.** When the work was made by following a skill, a plugin, a character or a rule
-file, each finding fixed in the work is that file's mistake as well, and it comes back unless that file changes. When
-the review ends, fix that file (the person allows the edit) and add the case to its tests as `evals/<case>/prompt.md`
+file, each finding fixed in the work is that file's mistake as well, and it comes back unless that file changes. If
+the finding is something every future piece of work of this kind should get right, the file is missing it: add it.
+Treat a check the person gave as such a rule unless they said it was a one-off. When
+the review ends, ask the person, and only after their yes fix that file and add the case to its tests as `evals/<case>/prompt.md`
 with `graders/criteria.md` (the form `claude plugin eval` runs), then record it:
 `{bin} learned <id> --source <file> --test <case folder>`. When nothing made it, record
 `{bin} learned <id> --none --why "..."`.
@@ -51,10 +53,17 @@ already passed in v0.2); `null` when the review was started by a hook.
 with the same text; `report.md` gets a section `## Learn from it` with the fixed findings and the text:
 
 ```
-Learn from it: <n> finding(s) were fixed in the work. If a skill, plugin, character or rule file made this work, fix
-that file and add the case to its evals/, then: <bin> learned <id> --source <file> --test <case folder>. Otherwise:
+Learn from it: <n> finding(s) were fixed in the work. If a skill, plugin, character or rule file made this work, it
+is missing whatever every future piece of work of this kind should get right; treat a check the person gave as such a
+rule unless they said it was a one-off. Ask the person first; only after their yes, fix that file and add the case
+to its evals/, then: <bin> learned <id> --source <file> --test <case folder>. Otherwise:
 <bin> learned <id> --none --why "...".
 ```
+
+Live test 2026-12-03, first wording: the step was shown and answered in 2 of 2 runs, but both answered `--none`
+("the check was the user's own, the skill never asked for it"); the sentence about the person's checks was added after. Second wording: 3 of 3 saw the skill was missing the rule, but
+2 of 3 changed it (through the shell) without the person's yes, pushed by the reminder; "ask the person first" was
+added after.
 
 ## 4. `fresheyes learned`
 

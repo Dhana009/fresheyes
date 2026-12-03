@@ -46,15 +46,18 @@ def fixed_ids(store, cycle):
             if one['status'] == 'fixed']
 
 
-def text(target, count):
+def text(target, count, project_root):
     """Returns the step's text for one review."""
     command = userconfig.bin_command()
     return (f'Learn from it: {count} finding(s) were fixed in the work. If a '
-            'skill, plugin, character or rule file made this work, fix that '
-            'file and add the case to its evals/, then: '
+            'skill, plugin, character or rule file made this work, it is '
+            'missing whatever every future piece of work of this kind should '
+            'get right; treat a check the person gave as such a rule unless '
+            'they said it was a one-off. Ask the person first; only after '
+            'their yes, fix that file and add the case to its evals/, then: '
             f'{command} learned {target} --source <file> --test '
             f'<case folder>. Otherwise: {command} learned {target} --none '
-            '--why "...".')
+            f'--why "...". Run fresheyes learned from {project_root}.')
 
 
 def start(store, cycle):
@@ -79,7 +82,8 @@ def output(store, cycle):
     if cycle.get('learn') != 'waiting':
         return None
     fixed = fixed_ids(store, cycle)
-    return {'fixed': fixed, 'next': text(store.target, len(fixed))}
+    return {'fixed': fixed, 'next': text(store.target, len(fixed),
+                                         store.project_root)}
 
 
 def _path(value, cwd):
@@ -119,8 +123,11 @@ def answer(project_root, target, options, cwd=None, patterns=None):
     cycle = store.latest()
     if cycle is None or cycle.get('learn') != 'waiting':
         done = cycle is not None and cycle.get('learn') in ('source', 'none')
-        raise ValueError(f'{target}: no ended review waits for this answer'
-                         + (' (already answered)' if done else ''))
+        raise ValueError(f'{target}: no ended review waits for this answer '
+                         f'in {project_root}'
+                         + (' (already answered)' if done else '')
+                         + ('' if cycle else '; run it from the project '
+                            'the review is in'))
     paths = {'source': _path(source, cwd) if source else None,
              'test': _path(test, cwd) if test else None}
     cycle['learn'] = 'none' if none else 'source'
@@ -161,5 +168,5 @@ def due(project_root, session):
         store = store_lib.Store(project_root, one['id'])
         cycle = store.latest()
         count = len(fixed_ids(store, cycle)) if cycle else 0
-        out.append((one['id'], text(one['id'], count)))
+        out.append((one['id'], text(one['id'], count, project_root)))
     return out
