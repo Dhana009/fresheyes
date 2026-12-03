@@ -4,9 +4,12 @@ fresheyes reviews work with fresh reviewers that never saw how it was made. It s
 once, has a fresh fixer make the fixes, then asks only "is it fixed?" and "did the fix break anything?", and hands
 what is left to the person after a few rounds.
 
-**Use it whenever you are about to review, check or verify work, yours or another agent's, or to start a subagent to
-do so.** Any work: code, a script, a test plan, a doc, a screenshot. Save anything that is not a file in the project
-(test output, a page) into the project first.
+**Use it for every review.** When the person asks you to review, check, assess or find problems in something, or
+you are about to check work yourself (yours or another agent's) or start a subagent to do so, that is a review: run
+fresheyes and answer from its findings. Even for one short file or a screenshot, use `--level light` rather than
+your own read. You read the work through the request and your own context, and that is exactly what a fresh reviewer
+does not do. Any work counts: code, a script, a test plan, a doc, a screenshot. Save anything that is not a file in the
+project (test output, a page) into the project first.
 
     {bin} review --work path/one --work path/two --ask "what was asked" --level medium --why "who relies on it"
 
