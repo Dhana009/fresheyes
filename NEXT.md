@@ -33,3 +33,12 @@ Asks held for a later version, with where each came from and why it waits.
   run there, and fix the test.
 * A ruling typed in a session whose project is not the reviewed project is refused ("has no cycle"): the
   UserPromptSubmit hook looks only in the session's own project (docs/design/v0.4/plan.md, "Found while reviewing").
+
+## From the v0.4.1 code review (2026-12-03, Nits, noted)
+
+* `add-kind` with no `--level` writes `medium` into the kind, so the `default_level` setting never reaches it.
+* `add-kind`: if writing the checklist file fails after the kind file was written, the kind file stays.
+* A bad `--effort` pair is answered with the example `reviewers=opus`, a model.
+* `hook_review`: an error loading settings or the queue exits 0, though its docstring says an error wakes the writer.
+* The quick Stop hook now does three jobs (learn reminder, ask first, background line); consider splitting.
+* `userconfig.bin_command` builds the front-door path, which is not the hub's job.
