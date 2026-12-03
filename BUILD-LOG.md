@@ -452,3 +452,29 @@ fresheyes without plugboard). `tsc --noEmit -p .` clean; `claude plugin validate
 
 **Could not do:** no live check of the tab in a session with plugboard installed (plan step 5b is the lead's); it is
 tested with plugboard's stand-in hub.
+
+## v0.2 code review cycle 1: fixes V1–V15 (docs/review/v0.2-code-cycle1.md)
+
+| Id | What changed | Test that proves it |
+|---|---|---|
+| V1 | `fixing.py`: a work file that cannot be read after the fixer ran counts as moved; the round is incomplete and nothing is written | `test_review_v2.ReviewFixesTest.test_a_work_file_deleted_while_the_fixer_runs_writes_nothing` |
+| V2 | `measure.py`: `cost_usd` is null when any reply gave no cost; `cost_missing` still counts them | `test_measure.LogTest.test_a_reply_without_a_cost_makes_the_cost_null` (was `…counted_missing`, which asserted the sum) |
+| V3 | `controller.py`: a cycle restarted after a rewrite waits for `confirm_level` too; a `new_cycle` ruling on a cycle that waited on `cycle_cap` moves it to wait for `confirm_level` when that is `person` | `…test_a_new_cycle_after_cycle_cap_waits_for_the_persons_level`, `…test_a_cycle_after_a_rewrite_waits_for_the_persons_level` |
+| V4 | `merge.same`: two findings on a non-text file are duplicates only when their evidence is the same, case and white space ignored (the break checker's repeat check uses the same rule) | `…test_two_problems_seen_in_one_image_stay_two_findings` |
+| V5 | `checking.py`: a break finding on a non-text file is never a change finding; it is a late find at most | `…test_a_break_finding_on_an_image_never_blocks` |
+| V6 | `store.py` and `state.held`: the `index.json` read, change and write runs under an exclusive flock on `.fresheyes/index.lock` | `…test_two_reviews_at_once_lose_no_index_entry` (30 threads, every id kept) |
+| V7 | `hooks/hub.tsx`: the tab reads the log month by month, the week's months always, then back until 20 reviews (at most 12 months) | `tests/hub.test.tsx` "the tab lists the latest reviews…": a review three months back is listed and not counted in the week |
+| V8 | `hooks/hub.tsx`: a notice written up to 60 s before the module started is sent | `tests/hub.test.tsx` "the weekly notice written as the session starts is sent" |
+| V9 | `weekly.py`: missed reviews are keyed by (project, id, cycle) | `test_review_v2.LayersAndReportTest.test_a_miss_in_one_project_is_not_counted_in_another` |
+| V10 | test, and the warning now names what was not judged (`asked`, `quick.asked`; `intent` for requirements as before) | `…test_kind_any_with_no_request_does_not_judge_asked` |
+| V11 | test only | `…test_a_bad_work_path_is_refused_and_nothing_is_copied` (missing, `../x.md`, an absolute path outside, a `deny_paths` match; exit 2 from the CLI; no process, no target folder) |
+| V12 | test only | `…test_a_write_to_a_work_file_queues_its_open_review` (through `hook_queue.main`) |
+| V13 | test only | `…test_a_project_cannot_lower_the_default_level` (setting and kind; raising stays allowed) |
+| V14 | test only | `…test_why_is_cut_and_more_than_ten_checks_are_refused` |
+| V15 | test only | `…test_a_second_report_is_written_once_the_days_have_passed` |
+
+Nit done: `log.error` makes `~/.claude/fresheyes` before it writes `errors.log`. The other Nits are not done.
+`tests/support.py`'s fake model gains `remove` (V1's test deletes a work file while the fixer runs).
+
+**Tests:** 159 of 159 unittest tests run, 157 passed, 2 skipped (the live tests). Unittest: `Ran 159 tests … OK
+(skipped=2)`. `claude plugin test .`: 4 pass, 0 fail. `tsc --noEmit -p .` clean.

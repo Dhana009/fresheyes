@@ -74,8 +74,8 @@ def measures(lines, window):
     worth = {(one.get('project'), one.get('id'), one.get('cycle')):
              one.get('answer') for one in lines
              if one.get('event') == 'worth'}
-    missed = {(one.get('id'), one.get('cycle')) for end in ends
-              for one in end.get('missed_from') or []}
+    missed = {(end.get('project'), one.get('id'), one.get('cycle'))
+              for end in ends for one in end.get('missed_from') or []}
     known = [one['cost_usd'] for one in ends
              if isinstance(one.get('cost_usd'), (int, float))]
     totals = {
@@ -113,7 +113,8 @@ def measures(lines, window):
                 1 for one in mine if one.get('round1_blocking', 0) == 0),
                 len(mine)),
             'missed': sum(1 for one in mine
-                          if (one.get('id'), one.get('cycle')) in missed),
+                          if (one.get('project'), one.get('id'),
+                              one.get('cycle')) in missed),
             'looked_again': len(looked),
             'never_looked_again': len(passed) - len(looked),
             'noisy_share': _share(sum(one.get('overruled', 0)

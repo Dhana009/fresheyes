@@ -29,6 +29,10 @@ const TAB = 'fresheyes'
 const PANEL = 'claude-mods'
 const LATEST = 20
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+const MONTHS_BACK = 12
+// A notice written this long before the module started still counts: the SessionStart hook writes the weekly
+// report's notice at about the time the module starts.
+const NOTICE_GRACE_MS = 60_000
 const TITLE_MAX = 200
 const BODY_MAX = 2000
 const sent = new Set<string>()
@@ -114,14 +118,21 @@ async function readLines($: EngineInterface, path: string): Promise<Record<strin
   return found
 }
 
-/** The log's month file names for the last week: this month's and, early in a month, last month's. */
+/** The log's month file names, this month first and back MONTHS_BACK months. */
 function logMonths(now: number): string[] {
-  const months = new Set<string>()
-  for (const at of [now - WEEK_MS, now]) {
-    const day = new Date(at)
-    months.add(`${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}`)
+  const day = new Date(now)
+  const months: string[] = []
+  for (let back = 0; back < MONTHS_BACK; back += 1) {
+    const month = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() - back, 1))
+    months.push(`${month.getUTCFullYear()}-${String(month.getUTCMonth() + 1).padStart(2, '0')}`)
   }
-  return [...months]
+  return months
+}
+
+/** The month a time falls in, as the log's file names spell it. */
+function monthOf(at: number): string {
+  const day = new Date(at)
+  return `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
 /** A cycle_end line as the tab shows it. */
@@ -178,8 +189,13 @@ async function loadTab($: EngineInterface): Promise<TabData> {
   const now = await $.clock.now()
   const dir = await userDir($)
   const since = new Date(now - WEEK_MS).toISOString().slice(0, 19)
-  const lines: Record<string, unknown>[] = []
-  for (const month of logMonths(now)) lines.push(...(await readLines($, `${dir}/log-${month}.jsonl`)))
+  const weekStart = monthOf(now - WEEK_MS)
+  let lines: Record<string, unknown>[] = []
+  for (const month of logMonths(now)) {
+    // Back month by month: the week's months always, then on until LATEST reviews are found.
+    if (month < weekStart && lines.filter(line => line.event === 'cycle_end').length >= LATEST) break
+    lines = [...(await readLines($, `${dir}/log-${month}.jsonl`)), ...lines]
+  }
   const ends = lines.filter(line => line.event === 'cycle_end').map(cycleEnd)
   const weekLines = lines.filter(line => typeof line.at === 'string' && line.at.slice(0, 19) >= since)
   const weekEnds = ends.filter(end => end.at.slice(0, 19) >= since)
@@ -231,7 +247,7 @@ async function readNotices($: EngineInterface): Promise<Notice[]> {
 /** Sends each notice not sent yet and written since this module started. */
 async function sendNotices($: EngineInterface): Promise<void> {
   if (since === '') {
-    since = new Date(await $.clock.now()).toISOString()
+    since = new Date((await $.clock.now()) - NOTICE_GRACE_MS).toISOString()
     return
   }
   for (const notice of await readNotices($)) {
@@ -250,7 +266,7 @@ async function sendNotices($: EngineInterface): Promise<void> {
 
 export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
-    since = new Date(await $.clock.now()).toISOString()
+    since = new Date((await $.clock.now()) - NOTICE_GRACE_MS).toISOString()
     afterStart($, MOD, async () => hubHello($, { version: await pluginVersion($) }, { id: TAB, title: 'fresheyes', order: 60 }))
     return next(e)
   })

@@ -11,6 +11,7 @@ process cannot hold. Three places only:
 * <tmp>/fresheyes-runs/: run folders (run.py).
 """
 
+import contextlib
 import datetime
 import fcntl
 import json
@@ -220,6 +221,19 @@ def take_lock(folder):
         _HELD[path] = descriptor
         return path
     return None
+
+
+@contextlib.contextmanager
+def held(path):
+    """Holds an exclusive flock on a file for a short change, waiting for
+    any other holder (the lock goes with the process if it dies)."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    descriptor = os.open(path, os.O_CREAT | os.O_RDWR, 0o644)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
 
 
 def free_lock(path):

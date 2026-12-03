@@ -360,7 +360,7 @@ def start_cycle(context, settings, kind_name, kind, request_abs,
                      '(no request)\n')
     if cycles_without_pass(store) >= settings['cycle_cap']:
         states.wait(cycle, 'cycle_cap', state.now())
-    elif settings['confirm_level'] == 'person' and not carry:
+    elif settings['confirm_level'] == 'person':
         states.wait(cycle, 'confirm_level', state.now())
     store.write_cycle(cycle)
     return cycle
@@ -412,7 +412,11 @@ def _pass_warnings(cycle):
                          f'{late["item"]}, line '
                          f'{late["location"].get("line")}')
     if cycle['their_words'].get('source') == 'none':
-        found.append('intent not judged: no request was given')
+        judged = sorted({item if item.startswith('quick.') else
+                         item.split('.', 1)[0]
+                         for item in cycle.get('not_judged') or []})
+        found.append(f'{", ".join(judged) or "intent"} not judged: no '
+                     'request was given')
     return found
 
 
@@ -674,6 +678,11 @@ def rule(project_root, target, on, ruling, text=None, session=None):
                 cycle['settings']['incomplete_limit'])
         if problem:
             raise ReviewError(problem)
+        if (ruling == 'new_cycle' and cycle['state'] == FINDING and
+                cycle['settings'].get('confirm_level') == 'person'):
+            # Every new cycle with confirm_level person waits for the
+            # person's level, this one too (it waited for cycle_cap first).
+            states.wait(cycle, 'confirm_level', state.now())
         store.append(cycle['cycle'], store_lib.RULINGS,
                      {'target': name, 'on': on, 'ruling': ruling,
                       'text': text, 'session': session, 'time': state.now()})

@@ -158,7 +158,12 @@ def same(one, other):
     if one['location'].get('file') != other['location'].get('file'):
         return False
     if one['location'].get('line') is None:
-        return other['location'].get('line') is None
+        # A finding on a file that is not text has no quote to compare: it
+        # repeats another only when both say the same (case and white space
+        # ignored).
+        return (other['location'].get('line') is None and
+                normalise(one.get('evidence')).lower() ==
+                normalise(other.get('evidence')).lower())
     if one.get('quote') and other.get('quote'):
         left, right = normalise(one['quote']), normalise(other['quote'])
         return left in right or right in left

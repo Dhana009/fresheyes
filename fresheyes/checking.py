@@ -201,8 +201,10 @@ def _apply_break(context, cycle, findings, answer, current, changed, shown):
                                     'item': finding['item'],
                                     'why': 'it repeats an open finding'})
             continue
-        on_changed = path in changed and (
-            line is None or line in file_changed or
+        # The break checker sees no file that is not text (changes.md names
+        # it, not its content): a finding there is a late find at most.
+        on_changed = path in changed and path not in where.binary and (
+            line in file_changed or
             (finding.get('absence') and (line + 1) in file_changed))
         if on_changed and kinds.at_or_above(finding['severity'], blocking):
             ident = (f'c{cycle["cycle"]}-r{number}-break-'

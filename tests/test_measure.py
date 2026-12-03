@@ -80,12 +80,12 @@ class LogTest(unittest.TestCase):
         self.assertEqual((_ends()[0]['cost_usd'], _ends()[0]['cost_missing']),
                          (0.75, 0))
 
-    def test_a_reply_without_a_cost_is_counted_missing(self):
-        """Harm: a cost that looks complete but is not."""
+    def test_a_reply_without_a_cost_makes_the_cost_null(self):
+        """Harm: a cost that looks complete but is not (V2)."""
         self.s.fake.plan([_clean('asked', 0.25), _clean('correct')])
         self.review(work=[_FILE], ask='a backup')
         self.assertEqual((_ends()[0]['cost_usd'], _ends()[0]['cost_missing']),
-                         (0.25, 1))
+                         (None, 1))
 
     def test_a_later_major_on_an_unchanged_line_records_missed_from(self):
         """Harm: misses of an earlier review invisible."""

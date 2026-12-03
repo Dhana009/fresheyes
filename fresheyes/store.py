@@ -24,6 +24,7 @@ RULINGS = 'rulings.jsonl'
 PROPOSALS = 'proposals.jsonl'
 WORK = 'work.json'
 INDEX = 'index.json'
+INDEX_LOCK = 'index.lock'
 FIXER_COPY = 'fixer-copy'
 _ENDED = ('passed', 'closed_unresolved', 'rewritten')
 
@@ -39,7 +40,15 @@ def open_ids(project_root, path):
 
 
 def _update_index(project_root, ident, paths, is_open):
-    """Adds or removes one id under each of its paths in index.json."""
+    """Adds or removes one id under each of its paths in index.json, under
+    a short project-wide lock, so two reviews at once lose no entry."""
+    with state.held(os.path.join(state.state_root(project_root),
+                                 INDEX_LOCK)):
+        _change_index(project_root, ident, paths, is_open)
+
+
+def _change_index(project_root, ident, paths, is_open):
+    """The read, change and write of index.json (under its lock)."""
     index = state.read_json(index_path(project_root), {})
     changed = False
     for path in paths:

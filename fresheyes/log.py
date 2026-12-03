@@ -8,6 +8,7 @@ to ~/.claude/fresheyes/errors.log and never blocks the agent's work.
 """
 
 import datetime
+import os
 
 from fresheyes import state
 
@@ -82,6 +83,7 @@ def error(where, what):
     try:
         line = f'{_now():%Y-%m-%dT%H:%M:%SZ} {where}: {what}'.replace(
             '\n', ' ')
+        os.makedirs(state.user_dir(), exist_ok=True)
         with open(state.user_file(ERRORS), 'a', encoding='utf-8') as out:
             out.write(line + '\n')
     except OSError:

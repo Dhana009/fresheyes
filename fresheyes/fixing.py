@@ -95,8 +95,10 @@ def run(context, cycle, findings):
                                [f'fixer: {outcome.error}'], outcome.tokens)
         return False
     problem, budget = _check_copies(kept, before, max_lines)
-    if problem is None and (store.read_work() or started_from).hash() != \
-            started_from.hash():
+    now = store.read_work()
+    if problem is None and (now is None or now.hash() != started_from.hash()):
+        # A work file changed, or can no longer be read (deleted, say):
+        # either way the author's work wins and nothing is written.
         problem = ('the target changed while the fixer ran; the fixer\'s '
                    'copy is discarded and the target kept')
     if problem is not None:

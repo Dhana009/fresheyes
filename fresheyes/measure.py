@@ -4,7 +4,7 @@ earlier reviews it shows missed something (v0.2 spec part 5).
 The line holds the level and who set it, why, what started the review, the
 rounds, how it ended, the findings by severity, the contests and overrules,
 the processes, the time and the cost (the sum of total_cost_usd over the
-cycle's processes; null when no reply gave one, with cost_missing counting
+cycle's processes; null when any reply gave none, with cost_missing counting
 the replies without). missed_from names each earlier passed cycle, within
 missed_window_days, whose work shared a file with this one where this
 cycle's round 1 found a Blocker or Major on a quoted line that was in that
@@ -121,7 +121,6 @@ def cycle_end(store, cycle):
         overruled=sum(1 for f in findings if f['status'] == 'ruled_away'),
         late_finds=len(cycle.get('late') or []), processes=processes,
         seconds=_seconds_since(cycle.get('started_at')),
-        cost_usd=(None if processes and missing >= processes
-                  else round(cost, 6)),
+        cost_usd=None if missing else round(cost, 6),
         cost_missing=missing,
         missed_from=missed_from(store, cycle, findings))

@@ -118,6 +118,8 @@ step = plan[chosen]
 for name, body in step.get('write', {{}}).items():
     os.makedirs(os.path.dirname(os.path.abspath(name)), exist_ok=True)
     open(name, 'w').write(body)
+for name in step.get('remove', []):
+    os.remove(name)
 for name, body in step.get('append', {{}}).items():
     open(name, 'a').write(body)
 if step.get('child'):
