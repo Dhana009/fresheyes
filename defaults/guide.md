@@ -17,6 +17,7 @@ Add `--check "a question"` (up to 10) for checks of your own. Run `{bin} review 
 * medium: the usual; other work builds on it.
 * strong: a mistake spreads (shared code, auth, data, money, deletes), the work lives long, or people rely on it.
 * Unsure means one level up. Say why in `--why`. The settings may raise the level; the output says so.
+* Why: the plugin's `knowledge/reviewing-work/review-depth-follows-risk.md`.
 
 **During a review:**
 * Mark each finding: `{bin} decide <id> <finding> fix`, or `contest --evidence "..."` when it is wrong.

@@ -419,3 +419,36 @@ finds), so the agent then spent its remaining turns looking into that failure.
   `ask_unanswered_share` = unanswered ÷ asks.
 * "Not a review:" is read only on a task that matched a review word, as spec 4 step 4 says ("With a match, it first
   checks").
+
+## v0.2 phase 4: the hub tab, userConfig, knowledge, skill, command, README, NEXT
+
+**Built**
+* `hooks/hub.tsx` (was `hub.ts`; JSX for the tab): `hubHello` with the tab `{id: "fresheyes", title: "fresheyes"}`; a
+  `ui.render` hook on the hub's `claude-mods` pane draws, when the fresheyes tab is shown, the latest 20 `cycle_end`
+  lines (id, level, who set it, how it ended, cost) and this week's totals with the newest report's path. It re-reads
+  the log when the tab opens and after each notice it sends; a drawing that fails shows plugboard's `paneFailure` card.
+  `hooks/shared/render-safe.ts` and `tests/hub.ts` (the stand-in hub) are copied from plugboard at 13e3689; the
+  hub-client region is unchanged there (diffed).
+* `userConfig`: `default_level`, `confirm_level`, `guide`, `ask_on_subagent`, `report_every_days`,
+  `missed_window_days` (added in phases 1–3, each with its phase); `runs_per_perspective` and `round_cap` removed.
+* Knowledge: the two pages the lead added (`knowledge/research/review-depth-and-when-to-review.md`,
+  `knowledge/reviewing-work/review-depth-follows-risk.md`) are named by the `any` perspectives and `guide.md`, and the
+  page is in `knowledge/reviewing-work/index.md`.
+* `skills/fresheyes/SKILL.md` and `commands/fresheyes.md`: the `--work` form, levels, `report`, `worth`, the ask's
+  "Not a review:" answer. README: what it reviews (anything, with `--work`; kinds are presets), the levels, the guide
+  and the ask, measuring and the weekly report. NEXT.md: the "more review types" line dropped.
+
+**Tests:** 146 of 146 unittest tests run, 144 passed, 2 skipped (the live tests). Unittest: `Ran 146 tests … OK
+(skipped=2)`. `claude plugin test .`: 3 pass, 0 fail (`tests/hub.test.tsx`). New: `tests/test_hub_v2.py` (1) and
+`tests/hub.test.tsx` (3: the tab from a stand-in log with the stand-in hub on two surfaces; another tab left to the hub;
+fresheyes without plugboard). `tsc --noEmit -p .` clean; `claude plugin validate .` passes (warning: no icon).
+
+**v0.2 decisions**
+* The tab reads the log in TypeScript (`$.fs`), this month's file and, early in a month, last month's; its week is the
+  last 7 days by the lines' `at`. Its totals are spec 5 item 1, the same as the report's (passed asks = declined +
+  unanswered).
+* The hello names no `command` for the tab (optional in plugboard's contract); the person opens it from the panel.
+* "Re-reads after each notice": a notice sent marks the tab stale, and the next drawing reads the log again.
+
+**Could not do:** no live check of the tab in a session with plugboard installed (plan step 5b is the lead's); it is
+tested with plugboard's stand-in hub.

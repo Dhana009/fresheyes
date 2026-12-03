@@ -4,25 +4,70 @@ fresheyes is a Claude Code plugin that reviews work with fresh reviewers: sessio
 It sets the pass bar first, finds the problems once with several reviewers, then checks only whether each fix worked and whether it broke anything.
 It stops at three rounds and hands what is left to the person, and every rule it follows rests on a knowledge page shipped in `knowledge/`.
 
-**Status:** v0.1.0. 115 tests (114 run by default, 1 live test with the real `claude`, run before release); tested live
-end to end: review on request, the automatic review at turn end, and plugboard's hub.
+**Status:** v0.2 in build on `build/v0.2` (v0.1.0 is the release). The design is `docs/design/v0.2/design.md`.
 
-**What it reviews in v0.1:** requirements lists only, files matching `**/requirements*.md` (so `requirements-signup.md`
-is reviewed and `signup-requirements.md` is not). To widen the names, set `kinds.requirements.paths` in your
-settings. Any other file is refused with "unknown kind". Designs, decision records, characters and code need their
-own review types, planned for a later version (`NEXT.md`).
+**What it reviews:** anything, given as one or more files in the project with `--work`: code, a script, a test plan,
+a doc, a screenshot (a file that is not text is read as it is, and the author makes its fixes). Save anything else
+(test output, a page) into the project first.
+
+```
+/fresheyes review --work tools/backup.sh --work docs/backup.md --ask "a nightly backup that keeps 7 copies" \
+    --level strong --why "it deletes files, and other jobs rely on it"
+```
+
+General perspectives fit any work: `asked` (does it do what was asked, and only that), `correct` (wrong, inconsistent
+or missing), `harm` (data, security, money and safety, what cannot be undone), and `quick` for the light level.
+`--check "a question"` adds checks of your own. **Kinds are presets** for work that comes back often, with their own
+perspectives, reviewed by path with `review <file>`: requirements lists (`**/requirements*.md`) are the shipped
+example, and a project or plugin can add its own.
 
 ## How it works
 
-1. **The pass bar first.** Blocker and Major block, Nits never do; the bar is fixed for the cycle.
-2. **Find once, widely.** Fresh `claude -p` processes, one perspective each, sized to the work, read only a copy of the
-   file; code checks each finding's evidence and merges them into one list.
+1. **The pass bar first.** Blocker and Major block, Nits never do; the bar and the level are fixed for the cycle.
+2. **Find once, widely.** Fresh `claude -p` processes, one perspective each, as many as the level asks, read only
+   copies of the files; code checks each finding's evidence (its file, its quote, its line) and merges them into one
+   list.
 3. **A fresh fixer fixes.** You mark each finding `fix` or `contest`; a fresh session makes the fixes, within a size
    budget. Contests go to you, never back to a reviewer.
 4. **Only two questions after that.** "Is it fixed?" per finding, and "did the fix break anything?" on the changed lines.
    Anything else found late is one line in the report and never blocks.
 5. **A fix that fails twice goes to a fresh cause finder**, whose answer goes to the next fixer and to you.
-6. **Three rounds, then you decide.** Two cycles in a row without a pass also come to you.
+6. **The level's rounds, then you decide.** Two cycles in a row without a pass also come to you.
+
+## The levels
+
+| Level | Reviewers | Rounds | Effort |
+|---|---|---|---|
+| light | one quick reviewer | 2 | one step lower than the settings |
+| medium | asked and correct, once each | 3 | as the settings |
+| strong | asked, correct and harm, twice each | 3 | one step higher, never above `high` |
+
+The agent picks by risk, not size: how far a mistake would spread, how long the work will live, who relies on it.
+Unsure means one level up, and it says why in `--why`. `level_rules` in the settings fix a minimum by paths or words
+("anything under `auth/` is strong"), and the output says when a level was raised. With `confirm_level` set to
+`person`, a new review waits until you type `fresheyes rule <id> cycle level <level>`.
+
+## How agents know to use it
+
+* **The guide:** a short page added to every session's context (setting `guide`): what fresheyes is, when to use it,
+  the command, the level rule and the marking rules.
+* **The ask:** when an agent starts a subagent whose task sounds like a review (`review_words`), fresheyes stops it
+  once and asks whether it is a review. If it is, the agent runs `review --work`; if not, it starts the subagent
+  again with its description starting "Not a review:". Setting `ask_on_subagent`: `ask`, `note` (log only) or
+  `off`.
+
+## Measuring it
+
+Every ask and every finished review adds one line to `~/.claude/fresheyes/log-<YYYY-MM>.jsonl` on your machine: the
+level and who set it, why, the rounds, how it ended, the findings, the contests, the processes, the time and the cost.
+Never file contents; `secret_patterns` are masked. After a review you may type `fresheyes worth <id>
+yes|too_much|too_little`.
+
+Once a week (`report_every_days`), the first session start writes `~/.claude/fresheyes/reports/<date>.md` and sends
+one notice: the totals, per level the over-picked share (strong reviews that found nothing blocking), the reviews that
+missed what a later review found (`missed_window_days`), the noisy share (findings you overruled), the cost per review
+and per fix, and each rule of `defaults/report-rules.json` with its number and what to change when it trips.
+`fresheyes report` writes one now; `fresheyes status --stats` prints this week's counts.
 
 ## Install
 
@@ -31,12 +76,15 @@ own review types, planned for a later version (`NEXT.md`).
 /plugin install fresheyes@fresheyes
 ```
 
-Then `/reload-plugins`. Needs Claude Code 2.1.332 or later and `python3`. Review a file with `/fresheyes review <file>`;
-with automatic review on (the default), a changed requirements file is reviewed when the turn ends.
+Then `/reload-plugins`. Needs Claude Code 2.1.332 or later and `python3`. Review work with
+`/fresheyes review --work <file>…`; with automatic review on (the default), a changed requirements file, or a changed
+file of an open review, is reviewed when the turn ends.
 
 **Settings:** with [plugboard](https://github.com/Dhana009/plugboard) installed, every simple setting (model and effort
-per step, never above `high`; fresh or author fixer; round cap; automatic review on or off) is a switch on `/hub`,
-and a review that waits for you sends a notice. Without it, use `/config`.
+per step, never above `high`; fresh or author fixer; the default level and who confirms it; the guide and the ask;
+the report's days; automatic review on or off) is a switch on `/hub`, a fresheyes tab shows the latest reviews and
+this week's counts, and a review that waits for you sends a notice. Without it, use `/config` and
+`fresheyes status --stats`. `levels`, `level_rules` and `review_words` are set in `~/.claude/fresheyes/settings.json`.
 
 ## What is here
 
@@ -44,7 +92,8 @@ and a review that waits for you sends a notice. Without it, use `/config`.
 * `docs/design/review/`: the records of the design's own review (cycle 1, rounds 1 to 4, and the causes).
 * `knowledge/reviewing-work/`: the knowledge pages each rule of the loop rests on (`index.md` is the map).
 * `knowledge/references/`: the excerpts and study notes those pages cite; `LICENSES.md` says which are copied and which are stubs.
-* `knowledge/research/`: the research behind the pages: what goes wrong when agents review, and why review rounds never end.
+* `knowledge/research/`: the research behind the pages: what goes wrong when agents review, why review rounds never end,
+  and how deep a review should go and when to review.
 * `NEXT.md`: asks held for the next version.
 
 ## Credits

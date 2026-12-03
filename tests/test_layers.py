@@ -325,12 +325,12 @@ class HubTest(unittest.TestCase):
     def test_the_hub_module_says_hello_and_sends_notices(self):
         """Harm: fresheyes broken without the hub, or the person never told
         on the default path."""
-        with open(os.path.join(support.REPO_ROOT, 'hooks', 'hub.ts'),
+        with open(os.path.join(support.REPO_ROOT, 'hooks', 'hub.tsx'),
                   encoding='utf-8') as handle:
             text = handle.read()
         with open(os.path.join(support.REPO_ROOT, 'hooks', 'hooks.json'),
                   encoding='utf-8') as handle:
-            self.assertEqual(json.load(handle)['modules'], ['./hub.ts'])
+            self.assertEqual(json.load(handle)['modules'], ['./hub.tsx'])
         start = text.index("on('session.start'")
         end = text.index("on('turn.complete'")
         self.assertIn('hubHello($', text[start:end])

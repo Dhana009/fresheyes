@@ -1,7 +1,7 @@
 {
   "description": "fresheyes: reviews that end",
   "modules": [
-    "./hub.ts"
+    "./hub.tsx"
   ],
   "hooks": {
     "SessionStart": [

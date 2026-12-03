@@ -7,7 +7,8 @@ spec parts 2 and 3). A kind with paths [] is never matched by a path: the
 any kind, used by review --work. A perspective file
 (defaults/perspectives/<name>.md) has a front matter (name, version,
 knowledge) and a checklist of '- <id>: <question>' lines; _common.md holds
-the role, rules and report shape all share. A setting kinds.<kind>.<key> overrides one key of a kind file.
+the role, rules and report shape all share. A setting kinds.<kind>.<key>
+overrides one key of a kind file.
 """
 
 import json
