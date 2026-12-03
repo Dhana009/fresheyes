@@ -10,8 +10,10 @@ import { fakeHub } from './hub'
 
 const HOME = '/home/tester'
 const NOW = Date.parse('2026-12-03T10:00:00Z')
+// The panel is the hub's pane. The live engine sets `e.plugin` to mods-hub there; this kit does not set it, so the
+// empty tab under the real hub (a matcher without `plugin`) shows only in claude plugin validate (test_hub_v2.py).
 const PANEL = {
-  plugin: 'fresheyes',
+  plugin: 'mods-hub',
   component: 'Pane',
   requestId: 'claude-mods',
   props: {

@@ -478,3 +478,21 @@ Nit done: `log.error` makes `~/.claude/fresheyes` before it writes `errors.log`.
 
 **Tests:** 159 of 159 unittest tests run, 157 passed, 2 skipped (the live tests). Unittest: `Ran 159 tests … OK
 (skipped=2)`. `claude plugin test .`: 4 pass, 0 fail. `tsc --noEmit -p .` clean.
+
+## v0.2 live 5b: hub tab empty under the real plugboard
+
+* **Cause:** the engine sets `e.plugin` on a Pane render to the plugin that opened it (mods-hub for `claude-mods`). A `ui.render`
+  matcher that leaves `plugin` out is read as naming the hook's own plugin, so fresheyes' hook never heard the hub's
+  pane. The debug log of a real session showed it: the fresheyes module heard every other render (Welcome,
+  StatusLine, AbovePrompt …) but no Pane; `claude plugin validate` marked the hook "(default matcher key: plugin)".
+  The suspects named (keys, `hubTabIs`, `$.env HOME`, `$.fs`) were not the cause: with the matcher fixed, the tab state
+  read `{"value":"fresheyes","version":1}` and the log and reports were read.
+* **Fix:** the matcher names `plugin: '*'` (hooks/hub.tsx). Not `'mods-hub'`: the plugin test kit does not set `e.plugin`
+  on a mounted pane, so a hook naming mods-hub draws nothing there. Only the hub can hold the `claude-mods` id.
+* **Proof, live:** claude 2.1.335 with `--plugin-dir` fresheyes and plugboard's mods-hub, HOME a copy of the lead's
+  report-home, `/hub tab fresheyes`: the tab shows the review line `w-611108f7 · strong (agent) · round_1 · $0.09`, the
+  week's three lines and the report's path (before the fix: "fresheyes has nothing to show here yet.").
+* **Regression test:** the kit cannot show it (above), so `test_hub_v2.HubTabMatcherTest.test_the_pane_hook_names_a_plugin`
+  runs `claude plugin validate` and fails on the old matcher (checked); skipped when claude is not installed.
+  `hub.test.tsx`'s panel now says `plugin: 'mods-hub'`, as the live engine has it.
+* **Tests:** unittest 160 run, 158 pass, 2 skipped (live); `claude plugin test .` 4 of 4; tsc clean.

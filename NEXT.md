@@ -19,3 +19,8 @@ Asks held for a later version, with where each came from and why it waits.
   * `--name notes` and the target `notes` share a folder;
   * the cause finder's goal names the id;
   * `hub.test.tsx` runs only under `claude plugin test`.
+* **From live check 5b (hub tab):**
+  * plugboard's MOD_CONTRACT.md section 7 and ARCHITECTURE.md section 7 show the tab hook's matcher without `plugin`,
+    which hears nothing under the real hub on claude 2.1.335; that is plugboard's to fix;
+  * plugboard's scripts/check-render.mjs flags the tab's render for reading the log with `$.fs` while drawing
+    (slow-await); it drew in 69 ms live, but the rule asks to draw from state.

@@ -271,7 +271,9 @@ export const register: Register = (on) => {
     return next(e)
   })
 
-  on('ui.render', { component: 'Pane', requestId: PANEL }, async ($, e, next) => {
+  // `plugin: '*'`: the engine sets `e.plugin` to the pane's opener (mods-hub), and a matcher that leaves `plugin` out
+  // hears only fresheyes' own panes, so the tab stayed empty. Only the hub can hold the claude-mods id.
+  on('ui.render', { plugin: '*', component: 'Pane', requestId: PANEL }, async ($, e, next) => {
     if (!(await hubTabIs($, TAB))) {
       wasShown = false
       return next(e)
