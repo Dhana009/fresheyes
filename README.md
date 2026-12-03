@@ -4,7 +4,9 @@ fresheyes is a Claude Code plugin that reviews work with fresh reviewers: sessio
 It sets the pass bar first, finds the problems once with several reviewers, then checks only whether each fix worked and whether it broke anything.
 It stops at three rounds and hands what is left to the person, and every rule it follows rests on a knowledge page shipped in `knowledge/`.
 
-**Status:** v0.2.0. 160 tests (158 run by default, 2 live tests with the real `claude`, run before release). It is tested
+**Status:** v0.3.0. 172 tests (170 run by default, 2 live tests with the real `claude`, run before release). New in
+v0.3: a finding also improves the skill that caused it (below). Tested live: in 3 of 3 runs the agent saw the skill was
+missing the rule, asked the person first, and after the yes fixed the skill and wrote its test case. v0.2 was tested
 live end to end: four agents that were never told about fresheyes each used it for their review, and each picked a
 level by risk; the hub tab; the weekly report; and the requirements review of v0.1.
 
@@ -57,6 +59,18 @@ Unsure means one level up, and it says why in `--why`. `level_rules` in the sett
   once and asks whether it is a review. If it is, the agent runs `review --work`; if not, it starts the subagent
   again with its description starting "Not a review:". Setting `ask_on_subagent`: `ask`, `note` (log only) or
   `off`.
+
+## Learning from findings
+
+A review fixes the work, but the skill, plugin, character or rule file that made the work keeps its gap, so the same
+mistake comes back. When a review that fixed something ends, fresheyes adds a "Learn from it" step: if a source made
+the work, it is missing what every future piece of work of this kind should get right (a check the person gave counts,
+unless they said it was a one-off). The agent asks the person, and only after their yes fixes that file, adds the case
+to its `evals/` (the form `claude plugin eval` runs), and records it with
+`fresheyes learned <id> --source <file> --test <case folder>`, or `learned <id> --none --why "..."`. A turn that ends
+with the answer missing is stopped once (setting `learn_step`: `ask`, `note` or `off`). The weekly report counts the
+share of reviews that fixed their source. fresheyes catches only what it can see: a general error, a written rule, or a
+check you give it; a standard that lives only in your head reaches the skill once you state it.
 
 ## Measuring it
 
