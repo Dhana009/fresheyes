@@ -157,6 +157,21 @@ def load(project_root=None):
     return merged
 
 
+def auto_review(settings):
+    """Returns the automatic review's mode: 'on', 'ask' or 'off'.
+
+    v0.4.0's true and false read as 'on' and 'off' (spec.md, Automatic
+    review); anything unknown reads as 'ask', which never runs a review the
+    person did not agree to.
+    """
+    value = settings.get('auto_review')
+    if value is True or str(value).lower() in ('true', 'on'):
+        return 'on'
+    if value is False or str(value).lower() in ('false', 'off'):
+        return 'off'
+    return 'ask'
+
+
 def step(settings, name, perspective=None):
     """Returns {'model', 'effort'} for one step.
 

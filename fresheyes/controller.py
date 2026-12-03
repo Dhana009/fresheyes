@@ -101,6 +101,8 @@ def review(project_root, target, request_file=None, from_hook=False,
     except ValueError as error:
         raise ReviewError(str(error)) from error
     store = store_lib.Store(project_root, name)
+    # This run is the review the queue waited for (spec.md, Ask first).
+    queue.remove(project_root, name)
     request_abs = None
     if request_file:
         request_abs = os.path.realpath(os.path.join(cwd or os.getcwd(),

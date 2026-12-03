@@ -2,11 +2,12 @@
 
 Run as: PYTHONPATH=<plugin root> python3 -m fresheyes.hook_queue
 
-With auto_review on, a file the session wrote (Write, Edit, MultiEdit,
+Unless auto_review is 'off', a file the session wrote (Write, Edit, MultiEdit,
 NotebookEdit, or a Bash command that changed it since it started) whose kind
 has gate on_request is queued, and so is every open review whose work holds
-it (index.json; v0.2 spec part 1); the background Stop hook reviews it when the
-turn ends. Never blocks: always exits 0.
+it (index.json; v0.2 spec part 1); when the turn ends the background Stop
+hook reviews it, or with 'ask' the quick one has the agent ask first.
+Never blocks: always exits 0.
 """
 
 import os
@@ -73,7 +74,7 @@ def main(raw, environ):
         hook_bash_start.clear(project_root, data.get('session_id', ''))
     try:
         settings = settings_lib.load(project_root)
-        if not settings.get('auto_review'):
+        if settings_lib.auto_review(settings) == 'off':
             return 0
         given = data.get('tool_input') or {}
         if tool in _FILE_TOOLS:

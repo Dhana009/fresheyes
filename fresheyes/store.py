@@ -19,6 +19,7 @@ from fresheyes import state
 _CYCLE = re.compile(r'^cycle-(\d+)$')
 RECORDS = 'reviews.jsonl'
 QUEUED = 'queued'
+ASKED = 'asked'
 DECISIONS = 'decisions.jsonl'
 RULINGS = 'rulings.jsonl'
 PROPOSALS = 'proposals.jsonl'
@@ -26,7 +27,7 @@ WORK = 'work.json'
 INDEX = 'index.json'
 INDEX_LOCK = 'index.lock'
 FIXER_COPY = 'fixer-copy'
-_ENDED = ('passed', 'closed_unresolved', 'rewritten')
+ENDED = ('passed', 'closed_unresolved', 'rewritten')
 
 
 def index_path(project_root):
@@ -156,7 +157,7 @@ class Store:
         state.write_json(os.path.join(self.cycle_dir(cycle['cycle']),
                                       'cycle.json'), cycle)
         _update_index(self.project_root, self.target, self.paths(),
-                      cycle['state'] not in _ENDED)
+                      cycle['state'] not in ENDED)
 
     def copy_dir(self, number, round_number):
         """Returns cycle-<n>/round-<r>/, which holds the work's copies under

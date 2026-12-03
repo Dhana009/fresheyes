@@ -49,7 +49,7 @@ class AutomaticReviewTest(unittest.TestCase):
     def test_turn_that_changed_a_requirements_file_runs_one_review(self):
         """Harm: a skipped review, or one the person turned off still
         running."""
-        s = scenario.Scenario(self)
+        s = scenario.Scenario(self, auto_review='on')
         hook_queue.main(_write_event(s), _env())
         self.assertEqual(queue.targets(s.project), [TARGET])
         s.fake.plan(round_one_two_findings())
@@ -59,7 +59,7 @@ class AutomaticReviewTest(unittest.TestCase):
         self.assertEqual(queue.targets(s.project), [])
         self.assertEqual(hook_review.main(json.dumps(_stop(s)), _env()),
                          ('', 0))
-        clean_run = scenario.Scenario(self)
+        clean_run = scenario.Scenario(self, auto_review='on')
         hook_queue.main(_write_event(clean_run), _env())
         clean_run.fake.plan([clean('intent'), clean('ears')])
         self.assertIsNone(hook_review.handle(_stop(clean_run), _env()))
@@ -74,7 +74,7 @@ class AutomaticReviewTest(unittest.TestCase):
     def test_file_changed_by_a_bash_command_is_queued(self):
         """Harm: a file written through Bash never reviewed."""
         from fresheyes import hook_bash_start  # pylint: disable=import-outside-toplevel
-        s = scenario.Scenario(self)
+        s = scenario.Scenario(self, auto_review='on')
         event = {'tool_name': 'Bash', 'cwd': s.project, 'session_id': 'b1',
                  'tool_input': {'command': 'sed -i "" s/x/y/ docs/x.md'}}
         hook_bash_start.main(json.dumps(event), _env())
@@ -85,7 +85,7 @@ class AutomaticReviewTest(unittest.TestCase):
 
     def test_decide_or_ruling_queues_again_and_a_wait_wakes_once(self):
         """Harm: a writer woken for ever; a fix round that never starts."""
-        s = scenario.Scenario(self)
+        s = scenario.Scenario(self, auto_review='on')
         queue.add(s.project, TARGET, 'write')
         s.fake.plan(round_one_two_findings())
         hook_review.handle(_stop(s), _env())
@@ -108,8 +108,8 @@ class AutomaticReviewTest(unittest.TestCase):
 
     def test_automatic_pass_with_a_warning_wakes_and_starts_with_it(self):
         """Harm: a skipped check or a late Blocker passed in silence."""
-        s = scenario.Scenario(self, work='# R\n\n1. It shall save.\n',
-                              chat=None)
+        s = scenario.Scenario(self, auto_review='on',
+                              work='# R\n\n1. It shall save.\n', chat=None)
         queue.add(s.project, TARGET, 'write')
         s.fake.plan([clean('ears')])
         text = hook_review.handle(_stop(s), _env())
@@ -119,7 +119,7 @@ class AutomaticReviewTest(unittest.TestCase):
 
     def test_hook_review_with_parallel_set_says_each_wave_ran_at_once(self):
         """Harm: a hub switch that silently does nothing."""
-        s = scenario.Scenario(self, parallel=2)
+        s = scenario.Scenario(self, auto_review='on', parallel=2)
         queue.add(s.project, TARGET, 'write')
         s.fake.plan(round_one_two_findings())
         hook_review.handle(_stop(s), _env())
@@ -136,14 +136,14 @@ class AutomaticReviewTest(unittest.TestCase):
             self.assertTrue(fits(300))
         now[0] = 701
         self.assertFalse(fits(300))
-        s = scenario.Scenario(self)
+        s = scenario.Scenario(self, auto_review='on')
         out, _ = s.review(from_hook=True, budget=lambda deadline: False)
         self.assertEqual((out['state'], out['round']), ('incomplete', 1))
         self.assertEqual(s.fake.calls(), [])
 
     def test_a_hook_killed_in_a_wave_leaves_an_incomplete_round(self):
         """Harm: a hook killed half-written."""
-        s = scenario.Scenario(self)
+        s = scenario.Scenario(self, auto_review='on')
         with mock.patch.object(run_lib, 'run_all', side_effect=SystemExit):
             with self.assertRaises(SystemExit):
                 s.review(from_hook=True, budget=lambda deadline: True)
@@ -154,7 +154,7 @@ class AutomaticReviewTest(unittest.TestCase):
     def test_hook_killed_after_write_back_keeps_target_and_record_agreeing(
             self):
         """Harm: a target changed by a round the record discards."""
-        s = scenario.Scenario(self)
+        s = scenario.Scenario(self, auto_review='on')
         s.fake.plan(round_one_two_findings())
         s.review()
         mark_all(s)
@@ -173,7 +173,7 @@ class AutomaticReviewTest(unittest.TestCase):
 
     def test_write_back_killed_before_the_target_is_written_is_redone(self):
         """Harm: a target left without the fix the record keeps."""
-        s = scenario.Scenario(self)
+        s = scenario.Scenario(self, auto_review='on')
         s.fake.plan(round_one_two_findings())
         s.review()
         mark_all(s)
@@ -202,7 +202,7 @@ class WakeTextTest(unittest.TestCase):
         command = userconfig.bin_command()
         self.assertTrue(os.access(os.path.join(support.REPO_ROOT, 'bin',
                                                'fresheyes'), os.X_OK))
-        s = scenario.Scenario(self)
+        s = scenario.Scenario(self, auto_review='on')
         queue.add(s.project, TARGET, 'write')
         s.fake.plan(round_one_two_findings())
         text = hook_review.handle(_stop(s), _env())
@@ -218,13 +218,13 @@ class WakeTextTest(unittest.TestCase):
     def test_wake_with_a_fresh_fixer_says_not_to_edit_the_work(self):
         """Harm: the woken writer fixing its own work, which reads as new
         work and ends the cycle rewritten."""
-        s = scenario.Scenario(self)
+        s = scenario.Scenario(self, auto_review='on')
         queue.add(s.project, TARGET, 'write')
         s.fake.plan(round_one_two_findings())
         text = hook_review.handle(_stop(s), _env())
         self.assertIn('do not edit the work yourself: mark each finding fix '
                       'or contest, and a fresh fixer makes the fixes', text)
-        author = scenario.Scenario(self, fixer='author')
+        author = scenario.Scenario(self, auto_review='on', fixer='author')
         queue.add(author.project, TARGET, 'write')
         author.fake.plan(round_one_two_findings())
         self.assertNotIn('do not edit',
@@ -234,7 +234,7 @@ class WakeTextTest(unittest.TestCase):
         """Harm: fresheyes writing outside its three places, and leaving a
         file behind for every Bash call."""
         from fresheyes import hook_bash_start  # pylint: disable=import-outside-toplevel
-        s = scenario.Scenario(self)
+        s = scenario.Scenario(self, auto_review='on')
         event = {'tool_name': 'Bash', 'cwd': s.project, 'session_id': 'b2',
                  'tool_input': {'command': 'true'}}
         hook_bash_start.main(json.dumps(event), _env())

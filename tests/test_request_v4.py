@@ -341,7 +341,8 @@ class StopHookTest(unittest.TestCase):
 
     def test_the_stop_hook_passes_the_chat_to_the_review(self):
         """Harm: automatic reviews judged against the author's text."""
-        s = scenario.Scenario(self, chat=('Back up nightly and keep seven.',))
+        s = scenario.Scenario(self, chat=('Back up nightly and keep seven.',),
+                              auto_review='on')
         queue.add(s.project, TARGET, 'write')
         s.fake.plan([clean('intent'), clean('ears')])
         hook_review.handle(s.stop_event(), support.clean_environ())

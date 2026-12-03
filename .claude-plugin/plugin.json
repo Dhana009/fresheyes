@@ -171,10 +171,15 @@
       "default": 10
     },
     "auto_review": {
-      "type": "boolean",
+      "type": "string",
       "title": "Automatic review",
-      "description": "Review a changed file of a known kind in the background when a turn ends.",
-      "default": true
+      "description": "A written file of a known kind: ask (the agent asks you first), on (reviewed in the background when the turn ends), off (nothing).",
+      "options": [
+        "on",
+        "ask",
+        "off"
+      ],
+      "default": "ask"
     },
     "fixer": {
       "type": "string",

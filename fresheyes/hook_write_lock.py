@@ -5,7 +5,8 @@ Run as: PYTHONPATH=<plugin root> python3 -m fresheyes.hook_write_lock
 Denies Write, Edit, MultiEdit and NotebookEdit of a file in
 <project>/.fresheyes/ or ~/.claude/fresheyes/, and a Bash command whose text
 names the .fresheyes folder or ~/.claude/fresheyes, but not the project's
-.claude/fresheyes/ settings layer. A command that changes the folders indirectly is not caught
+.claude/fresheyes/ settings layer. A command that changes the folders
+indirectly is not caught
 (design.md, "Not locked").
 """
 

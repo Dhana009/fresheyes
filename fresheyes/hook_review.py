@@ -2,8 +2,9 @@
 
 Run as: PYTHONPATH=<plugin root> python3 -m fresheyes.hook_review
 
-Takes one queued target per stop, unqueues it, runs review once and exits 2,
-waking the writer with the output, when review exits 1 or 3, passes with
+Takes one queued target per stop (with auto_review 'ask', only one whose
+cycle is open: the quick Stop hook asks about the others), unqueues it, runs
+review once and exits 2, waking the writer with the output, when review exits 1 or 3, passes with
 warnings, or fails with an error; else 0. So each change, decision or ruling
 wakes the writer at most once. A review it starts runs each wave of processes
 at once and starts a wave or a retry only when one more deadline_s fits in
@@ -51,9 +52,11 @@ def handle(data, environ, clock=time.monotonic):
     """Reviews one queued target; returns (wake text or None)."""
     started = clock()
     project_root = hook_input.project_root(data, environ)
-    if not settings_lib.load(project_root).get('auto_review'):
+    mode = settings_lib.auto_review(settings_lib.load(project_root))
+    if mode == 'off':
         return None
-    waiting = queue.targets(project_root)
+    waiting = [one for one in queue.targets(project_root)
+               if mode == 'on' or queue.is_open(project_root, one)]
     if not waiting:
         return None
     target = waiting[0]

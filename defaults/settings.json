@@ -40,7 +40,7 @@
   "request_chars": 4000,
   "request_short_words": 3,
   "break_context_lines": 10,
-  "auto_review": true,
+  "auto_review": "ask",
   "fixer": "fresh",
   "fixer_growth": 0.1,
   "repeat_limit": 2,

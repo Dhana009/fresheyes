@@ -2,9 +2,12 @@
 
 A target is queued (<target folder>/queued) when the session writes it, when
 decide marks a finding on it, and when a ruling on it is recorded; the
-background Stop hook takes one queued target per stop and unqueues it.
+background Stop hook takes one queued target per stop and unqueues it. With
+auto_review 'ask', a queued target with no open cycle goes to the quick Stop
+hook instead, which asks the person through the agent (spec.md, Ask first).
 """
 
+import hashlib
 import os
 
 from fresheyes import state
@@ -29,6 +32,46 @@ def remove(project_root, target):
         os.remove(os.path.join(store.dir, store_lib.QUEUED))
     except OSError:
         pass
+
+
+def is_open(project_root, target):
+    """Returns whether a target's newest cycle is still open."""
+    cycle = store_lib.Store(project_root, target).latest()
+    return bool(cycle) and cycle.get('state') not in store_lib.ENDED
+
+
+def _sha256(path):
+    """Returns a file's sha256, or None when it cannot be read."""
+    try:
+        with open(path, 'rb') as handle:
+            return hashlib.sha256(handle.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def take_to_ask(project_root):
+    """Takes the queued target with no open cycle to ask the person about.
+
+    Unqueues each such target. One whose file has the sha256 already asked
+    about is passed over, so the same change never asks twice; the one
+    returned has its sha256 stored in <target folder>/asked.
+
+    Returns:
+        The target to ask about, or None.
+    """
+    for target in targets(project_root):
+        if is_open(project_root, target):
+            continue
+        remove(project_root, target)
+        store = store_lib.Store(project_root, target)
+        sha = _sha256(os.path.join(project_root, *target.split('/')))
+        path = os.path.join(store.dir, store_lib.ASKED)
+        if sha is None or state.read_json(path, {}).get('sha256') == sha:
+            continue
+        state.write_json(path, {'target': store.target, 'sha256': sha,
+                                'asked_at': state.now()})
+        return store.target
+    return None
 
 
 def targets(project_root):

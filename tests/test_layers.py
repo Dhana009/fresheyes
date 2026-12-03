@@ -358,7 +358,8 @@ class HubTest(unittest.TestCase):
         mine = [n for n in notices.read() if n['project'] == s.project]
         self.assertEqual(len(mine), 1)
         self.assertIn('waits for you', mine[0]['title'])
-        hooked = scenario.Scenario(self, work='# R\n\n1. It shall save.\n')
+        hooked = scenario.Scenario(self, work='# R\n\n1. It shall save.\n',
+                                   auto_review='on')
         queue.add(hooked.project, TARGET, 'write')
         hooked.fake.plan([clean('ears')])
         hook_review.handle({'cwd': hooked.project, 'session_id': 's'},
