@@ -272,10 +272,13 @@ Decisions: "Yeah, take your recommendations"). The setting `runs_per_perspective
 
 Code, never a model, starts every reviewer, checker, cause finder and fixer as its own `claude -p` process in safe mode,
 with read tools only (the fixer may also edit its copy of the target), a read scope, a JSON answer shape, its own model and effort, and a deadline after which code kills it.
-Code builds the card each one receives: Goal, Done means, Touch only, Stop, and Their words: the request, an explicit
-input to `review` (a request file the caller names, or the work's own request section), read once per cycle and shown
-first in the report and the chat line, so the person sees what the work was judged against; with no request, the intent
-items are reported "not judged", a pass warning (step 3). Why: a reviewer misses more when the work is its own earlier
+Code builds the card each one receives: Goal, Done means, Touch only, Stop, and Their words: the request. Since v0.4 it
+is the person's own messages in the chat, read by code from the session's transcript, starting a few messages before the
+work was first touched (`docs/decisions/0002-request-from-the-persons-messages.md`); else a request file for runs with
+no chat. The author's `--ask` and the work's own request section are never the request, because the one being reviewed
+would then set the yardstick it is judged by; every request finding must quote the person's words, checked in code.
+It is read once per cycle and shown first in the report and the chat line, so the person sees what the work was judged
+against; with no request, the intent items are reported "not judged", a pass warning (step 3). Why: a reviewer misses more when the work is its own earlier
 turn, and a second review in a fresh session found more than one in the same session (F1 28.6% against 21.7%; knowledge
 pages `fresh-reviewers` and `repair-in-a-fresh-session`). This is the likely reason the owner's earlier attempt, resuming the author's session to fix and re-check, did not work
 ([decisions.md](decisions.md), Decisions); no record of that attempt itself was found. The exact command, taken from truescribe's, is in [spec.md](spec.md).
@@ -289,8 +292,9 @@ pages `fresh-reviewers` and `repair-in-a-fresh-session`). This is the likely rea
   writes it back.
 * **Not locked:** a nested `claude -p` or another session, whose prompts the hook also sees as typed; a shell script
   that changes the state folder indirectly, or a command the hook's text match misses (blocks that check words are
-  routed around, agent-failures research C4.2); the request file, which is whatever the caller names (shown first so
-  the person sees it); a "person" who is itself an agent; not running `/fresheyes` when `auto_review` is off, and `claude -p` runs, whose background hooks end with them.
+  routed around, agent-failures research C4.2); the request file, which is whatever the caller names, used only when there is no chat (shown
+  first so the person sees it); a plugin or script that writes into the person's chat as if typed (the reader trusts
+  Claude Code's origin field); a "person" who is itself an agent; not running `/fresheyes` when `auto_review` is off, and `claude -p` runs, whose background hooks end with them.
   The report says "not reviewed" for such work.
 
 ### Kinds, perspectives and the knowledge

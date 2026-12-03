@@ -14,7 +14,8 @@ It prints one JSON object. Tell the person its `line` in one line, then act on i
 output: a `--work` review's id (`--name`, else `w-` and 8 hex digits), or the file of the one-file form.
 
 * A new review of any work: `review --work <file> [--work <file>…] --ask "<what was asked>" --level light|medium|strong
-  --why "<the risk>"`, with `--check "<a question>"` (up to 10) for checks of your own. Pick the level by risk: light
+  --why "<the risk>"`, with `--check "<a question>"` (up to 10) for checks of your own. The request is the person's own messages in
+  this chat, read by fresheyes; `--ask` is your summary, shown in the report only. Pick the level by risk: light
   when a mistake stays local, short-lived and nobody relies on it; strong when it spreads, lives long or people rely on
   it; medium otherwise; unsure means one level up. The settings may raise it; `warnings` say so.
 * exit 0: passed or nothing to do. If `warnings` is not empty, say each one.

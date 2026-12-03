@@ -13,7 +13,8 @@ project (test output, a page) into the project first.
 
     {bin} review --work path/one --work path/two --ask "what was asked" --level medium --why "who relies on it"
 
-Add `--check "a question"` (up to 10) for checks of your own. Run `{bin} review <id>` again for each next step.
+fresheyes reads what the person asked from their own messages in this chat; `--ask` is your one-line summary, shown in
+the report, never judged against. Add `--check "a question"` (up to 10) for checks of your own. Run `{bin} review <id>` again for each next step.
 
 **Pick the level by risk, not size:**
 * light: a mistake stays local, the work is short-lived, nobody else relies on it.

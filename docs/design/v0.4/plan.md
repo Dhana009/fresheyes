@@ -1,6 +1,6 @@
 # fresheyes v0.4: the request comes from the person
 
-**Status: Proposed (2026-12-03)** · Owner: the owner · Last checked: 2026-12-03
+**Status: Built (2026-12-03)** · Owner: the owner · Last checked: 2026-12-03
 
 Built on branch `build/v0.4` from `main` (v0.3.0). Each step is small, tested, and committed on its own.
 
@@ -40,14 +40,16 @@ three needs the person gave in later answers were missing from the list and from
    fewer (the r2 fix for "ok", "go"), each cut at `request_chars` (default 4,000).
    **Which of them, by the work (the owner's yes, 2026-12-03, after a side note: "your chats run long and cover many
    topics"):** the *anchor* is the first tool call in this session whose input contains a work path (project-relative,
-   as text, so Write, Edit, Bash and script calls all count). The window starts `request_before` (default 6) of the
+   as text, so Write, Edit, Bash and script calls all count). The window starts `request_before` (default 12; 6 in the reviewed plan, raised after a note that an analyst's talk can
+   run longer than 6 real messages before it writes the list) of the
    person's messages before the anchor and runs to now; earlier topics are left out. When the window holds more than
-   `request_messages` (default 30), it keeps those 6 and the newest rest, so the first ask and the latest steering both
+   `request_messages` (default 30), it keeps those before the anchor and the newest rest, so the first ask and the latest steering both
    stay. With no anchor (a file not touched in this chat) it takes the newest `request_messages_no_anchor` (default 12).
 3. **Finding the transcript.**
    * Automatic review: the Stop hook's input carries `transcript_path`; `hook_review` passes it to `review`.
    * `fresheyes review` run by the agent: the UserPromptSubmit hook (`hook_prompt`, already installed) records the
-     session's `transcript_path` in `.fresheyes/sessions/<sha256 of session id>.json`; `review` reads it by
+     session's `transcript_path` in the user's fresheyes folder, `sessions/<sha256 of session id>.json` (built there,
+     not in the project's `.fresheyes/`, because a session may review work in another project folder); `review` reads it by
      `CLAUDE_CODE_SESSION_ID` (already read in `cli.py`). Only this session's record is used, so other chats never mix in.
 4. **On the card:** `their_words` = `{"source": "your messages in this chat", "text": <the quoted messages>}`. The
    intent perspective is told these are the person's recent messages and may include talk about other things; it judges
@@ -67,7 +69,7 @@ three needs the person gave in later answers were missing from the list and from
 against the author's retelling. **Alternative rejected:** make every caller pass the person's words verbatim; it lost
 because every new caller would have to get it right, and the one being reviewed still decides what goes in.
 
-**Known limits:** a need said more than 6 messages before the work was first touched is missed, and a message about
+**Known limits:** a need said more than 12 messages before the work was first touched is missed, and a message about
 another topic inside the window can still be quoted; the report names the source, the window and the count, and every
 request finding shows the person's line it rests on, so the person sees what was used.
 

@@ -15,7 +15,7 @@ level's rounds. The rules and their sources are in the plugin's `knowledge/revie
 
 | Command | Does |
 |---|---|
-| `review --work FILE [--work FILE…] [--ask TEXT \| --request FILE] [--level L] [--why TEXT] [--check LINE…] [--fixer author] [--name NAME]` | starts a review of these files (kind `any`) |
+| `review --work FILE [--work FILE…] [--ask TEXT] [--request FILE] [--level L] [--why TEXT] [--check LINE…] [--fixer author] [--name NAME]` | starts a review of these files (kind `any`); the request is the person's own messages in this chat (`--request` only when there is no chat; `--ask` is shown, never judged against) |
 | `review <id>` | runs the next step; no other option once a cycle is open |
 | `review <file> [--request FILE]` | the one-file form, for a file of a known kind (such as a requirements list) |
 | `status <id>` / `status --stats` | the state, open findings, what is waited for / how reviews ended and this week's counts |

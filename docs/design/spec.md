@@ -78,7 +78,8 @@ A design-type kind's `Major` leaves out cases the design does not write: such a 
 **Kind** `defaults/kinds/requirements.json`. Keys: `name`; `paths` (project-relative globs); `gate` (`on_request`: the
 author runs `review`, and with `auto_review` on the Stop hook does too (Gates); `plugin`: the plugin that registered the
 kind calls `review` itself); `assumptions_from` (the heading of the work's section that lists its assumptions, or null);
-`request_from` (the heading of the work's own request section, or null); `pass_blocking` (`Blocker` or `Major`);
+`request_from` (the heading of the work's own request section, or null; since v0.4 never the request, which is the
+person's own messages (Card), and kept only so older kind files still load); `pass_blocking` (`Blocker` or `Major`);
 `severities` (optional, Formats above); `by_size`:
 ```json
 {"name":"requirements","paths":["**/requirements*.md"],"gate":"on_request","assumptions_from":"Assumptions",
@@ -126,9 +127,25 @@ that makes these repairs fail, with evidence". **Schemas** `fresheyes/schemas/<s
  "knowledge":["knowledge/evidence-before-verdict.md"]}
 ```
 Paths are relative to the run folder. The fixer's `stop` also holds `max_lines`: the round copy's line count plus the larger of
-5 and that count × `fixer_growth` rounded up, doubled for each `more_room` ruling in the cycle. `their_words` is the request: the file named by `review --request`, else the work's
-`request_from` section; it is read once when the cycle starts, kept as `cycle-<n>/request.md` and shown first in the
-report and the chat line. With neither it is `{"source":"none"}`, and the intent items are reported `not_judged`.
+5 and that count × `fixer_growth` rounded up, doubled for each `more_room` ruling in the cycle. `their_words` is the request (v0.4, `docs/decisions/0002-request-from-the-persons-messages.md`): the
+person's own messages in the caller's session, `{"source":"your messages in this chat","text":…,"window":{"anchored",
+"messages","of"}}`; else the file named by `review --request` (runs with no chat); else `{"source":"none"}`, and the
+request items are reported `not_judged` with the pass warning "… not judged: no request from the person". `--ask` and
+the work's `request_from` section are never the request: `--ask` is kept as `author_ask` and shown in the report as
+"the author's summary", never on a card. **Which messages** (`fresheyes/transcript.py`): entries of type `user` whose
+text the person typed (origin `human`); tool results, `isMeta`, `isCompactSummary`, `isSidechain`, local command
+output, plugin-sent prompts (origin `plugin`, `promptSource` `system`), `fresheyes rule`/`worth` lines and messages
+of three words or fewer are left out. The anchor is the first tool call whose input names a work path; the window
+starts `request_before` messages before it and runs to now, keeping those and the newest when it holds more than
+`request_messages`; with no anchor, the newest `request_messages_no_anchor`; each message is cut at `request_chars`.
+**Finding the chat:** the Stop hook's `transcript_path`; for `review` run from a session's Bash, the record the
+UserPromptSubmit hook keeps per session (Files), found by `CLAUDE_CODE_SESSION_ID`. their_words are read once when the
+cycle starts, kept as `cycle-<n>/request.md` and shown first in the report (with how many messages and where the
+window started) and the chat line.
+**Request findings quote the person:** a perspective whose front matter says `quotes_request` (`true`, or a list of
+item ids: intent, asked, `quick.asked`) gives each finding an `asked_quote`, the person's words copied from
+their_words; code drops the finding when it is missing or not in their_words (white space read as one space, quote
+marks and "…" splits allowed), and the report shows it beside the finding.
 
 **Discovery answer:**
 ```json
@@ -289,6 +306,10 @@ Settings are read once, when a cycle starts, and kept with it (`settings_hash`);
 | `incomplete_limit` | incomplete runs of one round before the person is asked | 2 |
 | `rewrite_share` | share of the previous round's copy's lines removed or replaced (by a line diff) that makes a rewrite | 0.5 |
 | `person_timeout_days` | waiting for the person before closing | 7 |
+| `request_before` | the person's messages kept before the work's first touch (Card) | 12 |
+| `request_messages` | most messages in a window with an anchor | 30 |
+| `request_messages_no_anchor` | messages taken when the work was not touched in this chat | 12 |
+| `request_chars` | the most characters kept of one message | 4000 |
 | `secret_patterns` | regular expressions masked in reports and the chat line | `["(?i)(api_?key\|secret\|token\|password)\s*[:=]\s*\S+", "sk-[A-Za-z0-9_-]{20,}", "gh[pousr]_[A-Za-z0-9]{36}", "AKIA[0-9A-Z]{16}", "-----BEGIN [A-Z ]*PRIVATE KEY-----"]` |
 
 **On the hub (plugboard).** `.claude-plugin/plugin.json` declares a `userConfig` field for every key above whose value
@@ -315,7 +336,7 @@ its project-relative path; its folder is named by that path with `/` written as 
 
 | Command | Who | Does |
 |---|---|---|
-| `review <target> [--request FILE]` | author, the automatic review hook, or the plugin of a `plugin` kind | runs the next step of the cycle; `--request` names the request (Card) |
+| `review <target> [--request FILE]` | author, the automatic review hook, or the plugin of a `plugin` kind | runs the next step of the cycle; the request is the person's messages in the caller's chat, else `--request` (Card) |
 | `status <target>` | anyone | the state, the open findings and what is waited for |
 | `status --stats` | anyone | how many of the project's cycles ended by round 1, 2, 3, the person, a rewrite or a timeout |
 | `decide <target> <finding> fix` | author | marks a finding for fixing |
@@ -336,8 +357,9 @@ itself, for example from a background hook.
 Bash command changed), when `decide` marks a finding on it, and when a ruling on it is recorded; a quick Stop hook
 announces; a background `asyncRewake` Stop hook (time limit 1000 s) takes one queued target per stop, unqueues it, runs
 `review` once and exits 2, waking the writer with the output, when `review` exits 1 or 3 or passes with `warnings`, and
-0 otherwise; so each change, decision or ruling wakes the writer at most once. It passes no `--request`: the request is
-the work's `request_from` section, else intent is `not_judged`, a pass warning. In `fixing` with
+0 otherwise; so each change, decision or ruling wakes the writer at most once. It passes the
+Stop hook's `transcript_path`: the request is the person's own messages (Card), else intent is `not_judged`, a pass
+warning. In `fixing` with
 findings unmarked it runs nothing and uses no round. To fit the limit, a review the hook starts runs each step's
 processes all at once (`parallel` is `max_runs` for it), so a round is at most three waves of `deadline_s` (fixer,
 checks, cause finder: 900 s with the defaults); it starts a wave or a retry only when one more `deadline_s` fits in
@@ -361,7 +383,9 @@ the keys above, `severities.json`, `kinds/`, `perspectives/`, `steps/`) · `test
 * `<project>/.fresheyes/`, with a `.gitignore` of `*`: per target, `targets/<target>/reviews.jsonl`,
   `lock`, `queued`, and per cycle `cycle-<n>/list.json`, `round-<r>/<the work's path>` (the copy), `request.md`, `decisions.jsonl`,
   `rulings.jsonl`, `proposals.jsonl`, `report.md`.
-* `~/.claude/fresheyes/`: `front-door.json`, `plugins.json`, `isolation.json`, `notices.jsonl`, and
+* `~/.claude/fresheyes/`: `front-door.json`, `plugins.json`, `isolation.json`, `notices.jsonl`,
+  `sessions/<sha256 of the session id>.json` (that session's `transcript_path`, written by the UserPromptSubmit hook;
+  in the user's folder because a session may review work in another project folder), and
   `userconfig.json` (the hub's values, if phase 1 finds the program cannot read them). The write lock (PreToolUse) denies
   Write, Edit and NotebookEdit in both folders, and Bash commands whose text names the `.fresheyes` folder or `~/.claude/fresheyes`
 (not the project's `.claude/fresheyes/` settings layer).
@@ -376,7 +400,7 @@ result every time; one end-to-end test runs the real `claude -p`. Each test is w
 | Phase | Builds | Tests |
 |---|---|---|
 | 1 | state folder, the process command, run folders, the self-check, how code reads `userConfig` | a `userConfig` value set in `/config` reaches `bin/fresheyes` run by the session (a hub switch that changes nothing); a marker outside the run folder, in a CLAUDE.md or from a user hook is not seen (a reviewer reading the author's files or chat); a `claude` older than 2.1.332, or one refusing `--effort` or `--settings`, is refused (every round failing silently); a killed process takes its group with it (orphan processes) |
-| 2 | round 1 with the shipped requirements kind file, discovery, check and merge, the list, `incomplete` | a finding with an unknown item or a quote not in the work is dropped (invented findings frozen in); an absence whose words are present is dropped (a false "missing"); duplicates from two runs merge with the highest severity (one problem fixed twice); a process over `max_findings` keeps its most severe and the report says so (silent loss); an `incomplete` round reruns without moving the round number, and a second goes to the person (a cycle stuck for ever); the `--request` file, else the work's request section, is on every card and first in the report, and with neither the intent items are `not_judged` (a work judged against an unseen request) |
+| 2 | round 1 with the shipped requirements kind file, discovery, check and merge, the list, `incomplete` | a finding with an unknown item or a quote not in the work is dropped (invented findings frozen in); an absence whose words are present is dropped (a false "missing"); duplicates from two runs merge with the highest severity (one problem fixed twice); a process over `max_findings` keeps its most severe and the report says so (silent loss); an `incomplete` round reruns without moving the round number, and a second goes to the person (a cycle stuck for ever); the person's chat words, else the `--request` file, are on every card and first in the report, and with neither the intent items are `not_judged` (a work judged against an unseen request); v0.4's own tests are in `tests/test_request_v4.py` |
 | 3 | rounds 2 and 3: decisions, the fixer, grouped fix checks, the break check, change findings, late finds, the round cap, contests, rewrites | a finding found fixed is not checked again (re-reviewing old text); a Major on a changed line blocks with its own id (a fix's damage passing); with `fixer` `fresh`, the fix comes from a fixer process and only code writes it to the target (the writer's session fixing its own work); a fixer edit to any file but its copy is refused, its copy discarded, and the cycle left in a state `review` continues from (a fixer writing outside the target; a cycle with no next state); an author's change that is not a fix of a listed finding, between rounds or while waiting for marks, ends the cycle `rewritten` (new work judged only by the break checker); round 3 without a pass goes to the person (endless rounds); a cycle left with only contests goes to the person (a contest won by default); a rewrite ends the cycle, and a second cycle in a row without a pass goes to the person (rewriting to escape the cap); a target that moved while the fixer ran is not overwritten and the round is `incomplete` (the author's edit lost); a fixer copy over `max_lines` is discarded and the round is `incomplete`, and repeated it reaches the person as `fixer_budget`, where `more_room` doubles the budget (fixes adding new ground; a fix that needs room with no way out); a 10-line copy still has at least 5 lines of room (a budget of zero lines); a late find, a Blocker included, is one report line that neither blocks nor reaches the next cycle, and a cycle after one that did not pass starts with a full discovery (moving goalposts) |
 | 4 | failed repairs, the cause finder, the UserPromptSubmit hook and every ruling, the write lock, timeouts, automatic review | with `auto_review` on, a turn that changed a requirements file runs one background review that wakes the writer only on exit 1 or 3 or a pass warning, and with it off nothing runs (a skipped review, or one the person turned off); a queued target is reviewed once and unqueued, a `decide` or a ruling queues it again, and a cycle waiting for the person wakes the writer once, not every stop (a writer woken for ever; a fix round that never starts); a pass with a late Blocker, or with intent `not_judged` on the automatic path, starts its chat line and report with the warning (a skipped check or a late Blocker passed in silence); a hook-started review with `parallel` set reports that the hook ran each wave at once (a hub switch that silently does nothing); a hook killed after the fixer's write-back leaves the target and the round record agreeing (a target changed by a round the record discards); a hook-started round with the defaults ends within 1000 s, and one that cannot, or is killed, is `incomplete` (a hook killed half-written); two failed repairs run a cause finder whose proposal reaches the next fixer's card and the report, and in the cap round the person gets it (the same wall hit again); a failed cause finder is noted and the cycle goes on (a cycle stuck on a cause); a ruling line typed by the person is recorded, and the same line from Bash or a file is not (the author ruling on its own contest); each ruling leads to the state in the rulings table (a cycle with no way out); a session write into `.fresheyes/` or `~/.claude/fresheyes/`, and `rm -rf .fresheyes` with or without the slash, is denied, while a command naming only the project's `.claude/fresheyes/` is not (tampered or deleted verdicts or settings); with `fixer` `author` the command output's `proposals` carries the cause finder's answer (the author fixing blind to the cause); `person_timeout_days` closes the cycle at the next `status` (a cycle open for ever) |
 | 5 | settings layers, registered plugins, `check`, the knowledge copy, size of the change after a pass, the hub module | the tests pass with plugboard installed and without it, and with it every `userConfig` field shows on Home, and a `waiting_for_person` or a pass with `warnings` sends one notice whether the author's Bash call or the automatic hook ran `review` (the contract's own check; fresheyes broken without the hub; a person never told on the default path); a `userConfig` field left at its default does not reset a registered plugin's value (the hub silently loosening a plugin's review); a project setting outside what the project layer may set is ignored and reported (a project loosening its review); a stand-in plugin's kind, added with `register`, is reviewed when that plugin calls `review`, and the plugin cannot replace a kind (G6 missing; a plugin loosening a review); a file two kinds match is refused (a project kind taking over another's files); a line matching `secret_patterns` is masked in the report and the chat line (a key leaked into a report); `check` refuses a kind without `intent` or over `max_runs` (A8 unmet, a round that cannot start); a kind's own `severities` reach its cards, a kind without them gets the defaults, and a project layer cannot replace them (one bar for every kind of work; a project loosening its bar); a one-line edit after a pass starts a small cycle on that change (a full rediscovery for every edit); a setting changed mid-cycle waits for the next cycle (a moving bar); a step's model and effort reach the command and an effort above `high` is refused (A12 unmet, the owner's cap broken) |

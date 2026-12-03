@@ -19,6 +19,10 @@ a doc, a screenshot (a file that is not text is read as it is, and the author ma
     --level strong --why "it deletes files, and other jobs rely on it"
 ```
 
+**What it is judged against:** your own messages in the chat, read by fresheyes itself, from a few messages before the
+work was first touched; `--ask` is the agent's summary, shown in the report but never judged against, and a request
+file (`--request`) serves runs with no chat. Every finding about the request quotes your line.
+
 General perspectives fit any work: `asked` (does it do what was asked, and only that), `correct` (wrong, inconsistent
 or missing), `harm` (data, security, money and safety, what cannot be undone), and `quick` for the light level.
 `--check "a question"` adds checks of your own. **Kinds are presets** for work that comes back often, with their own
