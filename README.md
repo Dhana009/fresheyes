@@ -101,7 +101,10 @@ and per fix, and each rule of `defaults/report-rules.json` with its number and w
 /plugin install fresheyes@fresheyes
 ```
 
-Then `/reload-plugins`. Needs Claude Code 2.1.332 or later and `python3`. Installing fresheyes also installs
+Then `/reload-plugins`. If Claude Code says `skill-creator` is not installed (a profile without Anthropic's official
+marketplace, checked in a clean profile on 2026-12-03), run `/plugin marketplace add anthropics/claude-plugins-official`
+first, then install again. Needs Claude Code 2.1.332 or later, `python3`, and a logged-in Claude Code (the reviewers
+are `claude -p` processes). Installing fresheyes also installs
 Anthropic's `skill-creator` (a declared dependency), which the agent uses to fix the skill a finding came from. Review work with
 `/fresheyes review --work <file>…`; when the agent writes a requirements file (or another kind you added), it asks you whether to review it; a changed
 file of an open review is reviewed when the turn ends (switch `auto_review`).
