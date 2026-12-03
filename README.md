@@ -4,7 +4,10 @@ fresheyes is a Claude Code plugin that reviews work with fresh reviewers: sessio
 It sets the pass bar first, finds the problems once with several reviewers, then checks only whether each fix worked and whether it broke anything.
 It stops at three rounds and hands what is left to the person, and every rule it follows rests on a knowledge page shipped in `knowledge/`.
 
-**Status:** v0.4.0. 191 tests (189 run by default, 2 live tests with the real `claude`, run before release). New in
+**Status:** v0.4.1. 223 tests (221 run by default, 2 live tests with the real `claude`). New in v0.4.1: automatic
+review asks you first; the hub shows four switches (automatic review, who confirms the level, the most capable model
+and the highest effort); the agent chooses the model and effort per review within them, with reviewers on opus by
+default; and `add-kind` adds a kind of review after the agent asks you what to check (Settings, below). New in
 v0.4: the work is judged against your own messages in the chat, not the agent's summary, and every finding about the
 request quotes your line (below). Tested live: a requirements list re-reviewed with the person's answers in the chat
 had 2 of its 3 missed needs found, each quoting the person. Known issue in the tests only: the live test
