@@ -1,6 +1,6 @@
 # fresheyes v0.4.1: the person's switches, the agent's choices, "ask me first", add-kind
 
-**Status: Proposed (2026-12-03)** · Owner: the owner · Last checked: 2026-12-03
+**Status: Accepted (2026-12-03)** · Owner: the owner · Last checked: 2026-12-03
 
 Built on branch `build/v0.4.1` from `main` (v0.4.0). Each step is small, tested, and committed on its own.
 Knowledge applied (Unfold): Front door (a small door: 4 switches), Label (values live in settings), Hyrum's Law (old

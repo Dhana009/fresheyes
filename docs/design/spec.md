@@ -293,13 +293,15 @@ Settings are read once, when a cycle starts, and kept with it (`settings_hash`);
 |---|---|---|
 | `model_command` | the command's first words; tests point it at a fake model | `["claude","-p","--output-format","json"]` |
 | `kinds.<kind>.<key>` | overrides one key of a kind file; also `deny_paths`, files never copied into a run folder | the kind file; `deny_paths` empty |
-| `steps.<step>.model`, `.effort` | per step: `discovery` (per perspective), `fixer`, `fix_checker`, `break_checker`, `cause_finder`; an effort above `high` is refused | sonnet, medium |
+| `steps.<step>.model`, `.effort` | per step: `discovery` (per perspective), `fixer`, `fix_checker`, `break_checker`, `cause_finder`; an effort above `high` is refused; capped by `max_model` and `max_effort` (Model and effort) | opus, medium; the fixer sonnet, medium |
+| `max_model` | the most capable model any step may run on: `haiku`, `sonnet` or `opus` (On the hub) | `opus` |
+| `max_effort` | the highest effort any step may run at: `low`, `medium` or `high` (On the hub) | `high` |
 | `deadline_s`, `max_turns`, `retries` | per process | 300, 20, 1 |
 | `max_runs` | most reviewer processes in one round (the fixer and cause finders are not counted) | 9 |
 | `parallel` | processes running at once | 3 |
 | `max_findings` | findings kept per process (its most severe; the report says when a process hit it) | 10 |
 | `break_context_lines` | lines around each change that the break checker sees | 10 |
-| `auto_review` | review a changed target of an `on_request` kind in the background when a turn ends (Gates) | `true` |
+| `auto_review` | a changed target of an `on_request` kind when a turn ends: `on` reviews it in the background, `ask` has the agent ask the person first, `off` does nothing (Automatic review); `true` reads as `on`, `false` as `off` | `ask` |
 | `fixer` | who makes the fixes marked "fix": `fresh` (a fixer process code starts) or `author` (the author's own session; the owner's opt-in, 2026-12-03) | `fresh` |
 | `fixer_growth` | the most the fixer's copy may grow in one round, as a share of the round copy's lines (Card, `max_lines`) | 0.1 |
 | `runs_per_perspective` | `by_size` (each kind's size rows) or `always_3` (3 runs in every size row, the owner's first loop decision) | `by_size` |
@@ -316,12 +318,25 @@ Settings are read once, when a cycle starts, and kept with it (`settings_hash`);
 | `request_short_words` | messages of this many words or fewer are left out ("ok", "go on") | 3 |
 | `secret_patterns` | regular expressions masked in reports and the chat line | `["(?i)(api_?key\|secret\|token\|password)\s*[:=]\s*\S+", "sk-[A-Za-z0-9_-]{20,}", "gh[pousr]_[A-Za-z0-9]{36}", "AKIA[0-9A-Z]{16}", "-----BEGIN [A-Z ]*PRIVATE KEY-----"]` |
 
-**On the hub (plugboard).** `.claude-plugin/plugin.json` declares a `userConfig` field for every key above whose value
-is on/off, one number or one word, with the table's default: `<step>_model` (options `haiku`, `sonnet`, `opus`) and
-`<step>_effort` (options `low`, `medium`, `high`) per step, and each other key under its own name, for example
-`"fixer":{"type":"string","title":"Who fixes","options":["fresh","author"],"default":"fresh"}`. `model_command`,
-`kinds`, `secret_patterns` stay in files. Only values the person set count: a field equal to its default is read as
-unset, so the hub's layer never resets what a registered plugin set. `hooks/hub.ts`, the mod part, pastes plugboard's `hub-client` region
+**Model and effort.** Each step's model and effort come from the settings (`steps`), unless the agent chose
+them for this review with `--model ROLE=MODEL` or `--effort ROLE=EFFORT` (ROLE: `reviewers` for the discovery
+step, `fixer`, `fix_checker`, `break_checker`, `cause_finder`; each repeatable); the choices are kept with the
+cycle, like its level. The level's `effort_shift` moves a settings effort, never one the agent chose. Models rank
+`haiku` < `sonnet` < `opus` by the family word a name holds, efforts `low` < `medium` < `high`. A choice above
+`max_model` or `max_effort` is refused (exit 2, naming the limit), so the agent picks again within it; a settings
+value above a limit is lowered to the limit and the output's `warnings` say so; a model name with no family word
+cannot be ranked: as a choice it is refused, from a settings file it is used as written.
+
+**On the hub (plugboard).** `.claude-plugin/plugin.json` declares exactly four `userConfig` fields, the switches a
+person decides: `auto_review` (options `on`, `ask`, `off`; default `ask`), `confirm_level` (`agent`,
+`person`; default `agent`), `max_model` (`haiku`, `sonnet`, `opus`; default `opus`) and `max_effort`
+(`low`, `medium`, `high`; default `high`). Every other key is set in a settings file (Layers), and the README lists
+each with its meaning and default. Only values the person set count: a field equal to its default is read as unset,
+so the hub's layer never resets what a registered plugin set. A value set on the hub before v0.4.1 for a field
+v0.4.1 removed (`<step>_model`, `<step>_effort`, and each other old field under its own name) is still read: it
+stays in `userconfig.json` when the hook's variables no longer carry it, and it counts as the hub's layer, under the
+user's and project's settings files. An old `auto_review` value `true` reads as `on`, `false` as `off`.
+`hooks/hub.ts`, the mod part, pastes plugboard's `hub-client` region
 (PLUG_IN.md; its copyright line kept), calls `hubHello` in `session.start`, and calls `hubNotify` (level `warning`,
 the target, the reason or warning) once for each move into `waiting_for_person` and each pass with `warnings`, whichever
 path ran `review`: the controller appends each to `~/.claude/fresheyes/notices.jsonl`, and phase 5 fixes which event
@@ -340,7 +355,8 @@ its project-relative path; its folder is named by that path with `/` written as 
 
 | Command | Who | Does |
 |---|---|---|
-| `review <target> [--request FILE]` | author, the automatic review hook, or the plugin of a `plugin` kind | runs the next step of the cycle; the request is the person's messages in the caller's chat, else `--request` (Card) |
+| `review <target> [--request FILE]` | author, the automatic review hook, or the plugin of a `plugin` kind | runs the next step of the cycle; the request is the person's messages in the caller's chat, else `--request` (Card); a new cycle also takes `--level`, `--why`, `--check`, `--fixer`, `--model ROLE=MODEL` and `--effort ROLE=EFFORT` (Model and effort) |
+| `add-kind --name N --paths GLOB… --check Q… [--level L] [--project]` | the agent, after asking the person | adds a kind of review (Adding a kind) |
 | `status <target>` | anyone | the state, the open findings and what is waited for |
 | `status --stats` | anyone | how many of the project's cycles ended by round 1, 2, 3, the person, a rewrite or a timeout |
 | `decide <target> <finding> fix` | author | marks a finding for fixing |
@@ -353,7 +369,7 @@ There is no ruling command. The UserPromptSubmit hook, a guard against accidents
 typed prompt: it records a line that starts `fresheyes rule` as a ruling (States), and, when a target waits for the person, adds one line
 to that prompt's context: `fresheyes: <target> waits for you (<reason>); fresheyes status <target>`.
 
-**Gates.** `on_request`: the author's `review`, and with `auto_review` on the automatic review hook. `plugin`: the plugin that registered the kind calls `review`
+**Gates.** `on_request`: the author's `review`, and with `auto_review` `on` or `ask` the automatic review hook (with `ask`, only for a target whose cycle is open). `plugin`: the plugin that registered the kind calls `review`
 itself, for example from a background hook.
 
 **Automatic review** (`auto_review`, kinds with gate `on_request`), as truescribe does since its decisions 0015 and 0016
@@ -368,6 +384,27 @@ findings unmarked it runs nothing and uses no round. To fit the limit, a review 
 processes all at once (`parallel` is `max_runs` for it), so a round is at most three waves of `deadline_s` (fixer,
 checks, cause finder: 900 s with the defaults); it starts a wave or a retry only when one more `deadline_s` fits in
 the 1000 s, else the round is `incomplete` (States), as it is when the hook is killed anyway.
+
+**Ask first** (`auto_review` `ask`, the default since v0.4.1; the owner: "it should not be that automatic… ask the
+user… It should not irritate you on day-to-day work"). Targets are queued as above. A queued target with an open
+cycle (one waiting on `review`: `fixing` with every finding marked, `checking`, or a ruling just recorded) is
+reviewed by the background hook as with `on`, because the person already let that review start. A queued target with
+no open cycle is the quick Stop hook's: it unqueues it, stores the file's sha256 in `<target folder>/asked`, and
+blocks the stop once with one line: "fresheyes: <target> was written. Ask the person in one line whether to review
+it now; on yes run <bin> review <target>; on no do nothing." A target whose file has the sha256 already in `asked`
+is unqueued without asking, so the same change never asks twice; a later change asks again. The learn reminder goes
+first; one block per stop. The two Stop hooks split the queue this way, so they never take the same target.
+
+**Adding a kind** (`add-kind`). The `/fresheyes` command and the skill tell the agent: when the person wants a new
+kind of review, ask them one question at a time (which files, as a pattern such as `**/notes/*.md`; what to check,
+one question per line; how strict by default), then run `add-kind` with the answers; the person never edits a file.
+`add-kind --name N --paths GLOB [--paths GLOB…] --check "Q" [--check "Q"…] [--level L] [--project]` writes
+`kinds/N.json` (gate `on_request`, `pass_blocking` `Major`; light and medium: `intent` and `N`, 1 run;
+strong: `intent`, `N` and `harm`, 2 runs; `default_level` L, else `medium`) and `perspectives/N.md` (items
+`N.1`, `N.2`… from the questions, in order) in the user's layer, or with `--project` in the project's. A name that
+is taken, not a lowercase word of letters, digits and `-`, or more than 10 questions is refused. It then runs `check`;
+when the check fails it removes what it wrote and exits 2 with the problems. The output names both files and the
+command that reviews a matching file.
 
 Errors (exit 2): unknown kind; unreadable work; a malformed kind or perspective; the target's lock held by a live
 process (`<target folder>/lock` holds the pid; `review` and `decide` take it and free it on exit; a lock whose
@@ -385,7 +422,7 @@ the keys above, `severities.json`, `kinds/`, `perspectives/`, `steps/`) · `test
 
 **Where fresheyes writes, and nowhere else:**
 * `<project>/.fresheyes/`, with a `.gitignore` of `*`: per target, `targets/<target>/reviews.jsonl`,
-  `lock`, `queued`, and per cycle `cycle-<n>/list.json`, `round-<r>/<the work's path>` (the copy), `request.md`, `decisions.jsonl`,
+  `lock`, `queued`, `asked` (Ask first), and per cycle `cycle-<n>/list.json`, `round-<r>/<the work's path>` (the copy), `request.md`, `decisions.jsonl`,
   `rulings.jsonl`, `proposals.jsonl`, `report.md`.
 * `~/.claude/fresheyes/`: `front-door.json`, `plugins.json`, `isolation.json`, `notices.jsonl`,
   `sessions/<sha256 of the session id>.json` (that session's `transcript_path`, written by the UserPromptSubmit hook;

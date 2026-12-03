@@ -103,14 +103,68 @@ and per fix, and each rule of `defaults/report-rules.json` with its number and w
 
 Then `/reload-plugins`. Needs Claude Code 2.1.332 or later and `python3`. Installing fresheyes also installs
 Anthropic's `skill-creator` (a declared dependency), which the agent uses to fix the skill a finding came from. Review work with
-`/fresheyes review --work <file>…`; with automatic review on (the default), a changed requirements file, or a changed
-file of an open review, is reviewed when the turn ends.
+`/fresheyes review --work <file>…`; when the agent writes a requirements file (or another kind you added), it asks you whether to review it; a changed
+file of an open review is reviewed when the turn ends (switch `auto_review`).
 
-**Settings:** with [plugboard](https://github.com/Dhana009/plugboard) installed, every simple setting (model and effort
-per step, never above `high`; fresh or author fixer; the default level and who confirms it; the guide and the ask;
-the report's days; automatic review on or off) is a switch on `/hub`, a fresheyes tab shows the latest reviews and
-this week's counts, and a review that waits for you sends a notice. Without it, use `/config` and
-`fresheyes status --stats`. `levels`, `level_rules` and `review_words` are set in `~/.claude/fresheyes/settings.json`.
+## Settings
+
+**On the hub** ([plugboard](https://github.com/Dhana009/plugboard)'s `/hub`, or `/config` without it), four switches:
+
+| Switch | What it decides | Default |
+|---|---|---|
+| `auto_review` | a written file of a known kind: `ask` (the agent asks you first), `on` (reviewed in the background), `off` | `ask` |
+| `confirm_level` | `agent`: the agent's level runs; `person`: a new review waits until you type `fresheyes rule <id> cycle level <level>` | `agent` |
+| `max_model` | the most capable model any reviewer, fixer or checker may use: `haiku`, `sonnet`, `opus` | `opus` |
+| `max_effort` | the highest thinking effort any of them may use: `low`, `medium`, `high` (never above high) | `high` |
+
+With plugboard, a fresheyes tab shows the latest reviews and this week's counts, and a review that waits for you sends
+a notice.
+
+**The agent chooses per review:** the level and why (`--level`, `--why`), checks of its own (`--check`), who fixes
+(`--fixer`), and the model and effort per role (`--model reviewers=opus`, `--effort fixer=low`; roles: `reviewers`,
+`fixer`, `fix_checker`, `break_checker`, `cause_finder`). A choice above your `max_model` or `max_effort` is
+refused, so it picks again within them.
+
+**Adding a kind of review:** tell the agent what you want reviewed (for example "review my notes against these
+checks"); it asks you which files, what to check and how strict, then runs `fresheyes add-kind`, which checks the new
+kind before keeping it. After that, `review <file>` on a matching file uses your checks.
+
+**Everything else** is set in `~/.claude/fresheyes/settings.json` (yours) or `<project>/.claude/fresheyes/settings.json`
+(the project's, which may only add to a review). A model or effort set there beats the defaults below and is still
+capped by the two limits. A value you set on the hub before v0.4.1 for a setting no longer there is still read.
+
+| Key | What it does | Default |
+|---|---|---|
+| `steps.<step>.model`, `.effort` | model and effort per step: `discovery` (the reviewers; also per perspective under `perspectives`), `fixer`, `fix_checker`, `break_checker`, `cause_finder` | opus, medium; the fixer sonnet, medium |
+| `levels.<level>` | each level's `round_cap` (rounds per cycle) and `effort_shift` (light one step lower, strong one higher, never above high) | light 2 and -1, medium 3 and 0, strong 3 and +1 |
+| `default_level` | the level when the agent gives none and the kind sets none | `medium` |
+| `level_rules` | minimum levels by paths or words ("anything under `auth/` is strong") | none |
+| `kinds.<kind>.<key>` | overrides one key of a kind; `deny_paths`: files never copied into a reviewer's folder | the kind file |
+| `fixer` | who makes the fixes: `fresh` (a fresh session) or `author` (the author's own session) | `fresh` |
+| `fixer_growth` | the most the fixer's copy may grow in one round, as a share of its lines | 0.1 |
+| `deadline_s`, `max_turns`, `retries` | per reviewer process: seconds before it is stopped, its most turns, restarts after a failure | 300, 20, 1 |
+| `max_runs` | most reviewer processes in one round | 9 |
+| `parallel` | processes running at once | 3 |
+| `max_findings` | findings kept per process (its most severe) | 10 |
+| `break_context_lines` | lines around each change the break checker sees | 10 |
+| `repeat_limit` | failed repairs of one finding before a cause finder runs | 2 |
+| `cycle_cap` | cycles in a row without a pass before you are asked | 2 |
+| `incomplete_limit` | incomplete runs of one round before you are asked | 2 |
+| `rewrite_share` | share of lines changed that makes a rewrite | 0.5 |
+| `person_timeout_days` | days a review waits for you before it closes | 7 |
+| `request_before` | your messages kept from before the work was first touched | 12 |
+| `request_messages` | most of your messages read, when the work was touched in the chat | 30 |
+| `request_messages_no_anchor` | your messages read when it was not | 12 |
+| `request_chars` | most characters kept of one message | 4000 |
+| `request_short_words` | messages this short or shorter are left out ("ok", "go on") | 3 |
+| `guide` | add the short fresheyes guide to every session | `true` |
+| `ask_on_subagent` | a subagent task that sounds like a review: `ask`, `note` (log only) or `off` | `ask` |
+| `review_words` | the words that make a subagent task sound like a review | review, audit, critique… (`defaults/settings.json`) |
+| `learn_step` | after a review that fixed something, ask which skill made the work: `ask`, `note`, `off` | `ask` |
+| `report_every_days` | days between weekly reports | 7 |
+| `missed_window_days` | how far back a later finding on an unchanged line counts as missed | 14 |
+| `secret_patterns` | patterns masked in reports and the log | keys, tokens, passwords (`defaults/settings.json`) |
+| `model_command` | the command that starts a process (tests point it at a fake model); only the defaults and you may set it | `claude -p --output-format json` |
 
 ## What is here
 
