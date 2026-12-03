@@ -1,8 +1,9 @@
 """The request a work is judged against (spec.md, Card: their_words).
 
-The file named by review --request, else the work's own request section (the
-kind's request_from heading); read once when a cycle starts. With neither it
-is {"source": "none"} and the intent items are reported not_judged.
+The text given with review --ask, else the file named by --request, else the
+work's own request section (the kind's request_from heading, in the first
+text file that has it); read once when a cycle starts. With none it is
+{"source": "none"} and the request items are reported not_judged.
 """
 
 import re
@@ -35,25 +36,30 @@ def section(text, heading):
     return None
 
 
-def read(work_text, kind, request_file=None, request_name=None):
+def read(work, kind, request_file=None, request_name=None, ask=None):
     """Returns their_words: {"source", "text"} or {"source": "none"}.
 
     Args:
-        work_text: The work.
+        work: The work (files.Work).
         kind: The work's kind.
         request_file: The absolute path given with --request, or None.
         request_name: How the request file is named in the card and report.
+        ask: The text given with --ask, or None.
 
     Raises:
         ValueError: the request file cannot be read.
     """
+    if ask is not None and ask.strip():
+        return {'source': '--ask', 'text': ask}
     if request_file:
         text = state.read_text(request_file)
         if text is None:
             raise ValueError(f'unreadable request: {request_file}')
         return {'source': request_name or request_file, 'text': text}
     heading = kind.get('request_from')
-    text = section(work_text, heading)
-    if text:
-        return {'source': f'the work\'s "{heading}" section', 'text': text}
+    for path in work.text_paths():
+        text = section(work.texts[path], heading)
+        if text:
+            return {'source': f'the work\'s "{heading}" section',
+                    'text': text}
     return {'source': 'none'}

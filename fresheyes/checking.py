@@ -34,21 +34,20 @@ def groups(findings, most):
     return out
 
 
-def _fix_jobs(context, cycle, marked, previous, current):
+def _fix_jobs(cycle, marked, previous, current):
     """Returns the fix checkers' jobs."""
-    store = context.store
     settings = cycle['settings']
     texts, pages = cards.step_prompt('fix_checker')
     jobs = []
     for number, group in enumerate(groups(marked, settings['max_runs'] - 1),
                                    1):
         folder = run_lib.make_run_folder()
-        run_lib.copy_text(folder, f'previous/{store.target}', previous)
-        run_lib.copy_text(folder, f'current/{store.target}', current)
+        run_lib.copy_work(folder, previous, 'previous/')
+        run_lib.copy_work(folder, current, 'current/')
         knowledge = cards.copy_knowledge(folder, pages)
         jobs.append(run_lib.Job(
             step='fix_checker', label=f'fix-check-{number}',
-            card=cards.fix_checker(store.target, group, cycle, settings,
+            card=cards.fix_checker(current.paths, group, cycle, settings,
                                    knowledge),
             schema=context_lib.schema('fix_checker'),
             prompt_file=cards.write_prompt(folder, texts),
@@ -65,7 +64,7 @@ def _break_job(context, cycle, text):
     knowledge = cards.copy_knowledge(folder, pages)
     return run_lib.Job(
         step='break_checker', label='break-check',
-        card=cards.break_checker(context.store.target, cycle, settings,
+        card=cards.break_checker(context.work.paths, cycle, settings,
                                  knowledge),
         schema=context_lib.schema('break_checker'),
         prompt_file=cards.write_prompt(folder, texts), run_folder=folder)
@@ -83,18 +82,17 @@ def run(context, cycle, findings, cause_step=None):
     """
     store = context.store
     settings = cycle['settings']
-    previous = store.read_copy(cycle['cycle'], cycle['round']) or ''
     current = context.reread()
+    previous = store.read_copy(cycle['cycle'], cycle['round']) or current
     number = cycle['round'] + 1
     cycle['reached_checking'] = True
     cycle['state'] = states.CHECKING
     store.save_copy(cycle['cycle'], number, current)
     marked = [f for f in findings if f['status'] == 'marked_fix']
-    jobs = _fix_jobs(context, cycle, marked, previous, current)
+    jobs = _fix_jobs(cycle, marked, previous, current)
     text, changed, shown = cards.changes(previous, current,
-                                         settings['break_context_lines'],
-                                         store.target)
-    if changed or shown:
+                                         settings['break_context_lines'])
+    if changed:
         jobs.append(_break_job(context, cycle, text))
     outcomes = context_lib.run_jobs(context, jobs, settings, cycle=cycle,
                                     phase=states.CHECKING)
@@ -124,7 +122,7 @@ def run(context, cycle, findings, cause_step=None):
     if cause_step is not None:
         cause_step(context, cycle, findings)
     states.end_of_round(cycle, findings, state.now())
-    cycle['left_hash'] = context_lib.text_hash(current)
+    cycle['left_hash'] = current.hash()
     store.write_list(cycle['cycle'], findings)
     store.write_cycle(cycle)
     context_lib.record(store, cycle, {
@@ -173,22 +171,26 @@ def _apply_break(context, cycle, findings, answer, current, changed, shown):
         (change finding ids, late find ids).
     """
     settings = cycle['settings']
-    work = merge.Work(current)
+    where = merge.Where(current)
     live = [f for f in findings if f['status'] in states.LIVE]
     blocking = cycle['pass_bar']['blocking']
     number = cycle['round']
     change_ids, late_ids = [], []
     for raw in answer['findings']:
-        finding, why = merge.check(raw, raw.get('item'), work,
+        finding, why = merge.check(raw, raw.get('item'), where,
                                    cycle['pass_bar']['items'],
                                    settings['break_context_lines'])
         if finding is None:
             context.dropped.append({'run': 'break-check',
                                     'item': raw.get('item'), 'why': why})
             continue
+        path = finding['location']['file']
         line = finding['location']['line']
-        on_shown = line in shown or (finding.get('absence') and
-                                     (line + 1) in shown)
+        file_shown = shown.get(path, set())
+        file_changed = changed.get(path, set())
+        on_shown = path in shown and (
+            line is None or line in file_shown or
+            (finding.get('absence') and (line + 1) in file_shown))
         if not on_shown:
             context.dropped.append({'run': 'break-check',
                                     'item': finding['item'],
@@ -199,8 +201,9 @@ def _apply_break(context, cycle, findings, answer, current, changed, shown):
                                     'item': finding['item'],
                                     'why': 'it repeats an open finding'})
             continue
-        on_changed = line in changed or (finding.get('absence') and
-                                         (line + 1) in changed)
+        on_changed = path in changed and (
+            line is None or line in file_changed or
+            (finding.get('absence') and (line + 1) in file_changed))
         if on_changed and kinds.at_or_above(finding['severity'], blocking):
             ident = (f'c{cycle["cycle"]}-r{number}-break-'
                      f'{len(change_ids) + 1}')

@@ -4,7 +4,8 @@ Run as: PYTHONPATH=<plugin root> python3 -m fresheyes.hook_queue
 
 With auto_review on, a file the session wrote (Write, Edit, MultiEdit,
 NotebookEdit, or a Bash command that changed it since it started) whose kind
-has gate on_request is queued; the background Stop hook reviews it when the
+has gate on_request is queued, and so is every open review whose work holds
+it (index.json; v0.2 spec part 1); the background Stop hook reviews it when the
 turn ends. Never blocks: always exits 0.
 """
 
@@ -17,6 +18,7 @@ from fresheyes import kinds
 from fresheyes import queue
 from fresheyes import settings as settings_lib
 from fresheyes import state
+from fresheyes import store as store_lib
 
 _FILE_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 _SKIP = ('.git', '.fresheyes', 'node_modules', '__pycache__', '.venv')
@@ -85,6 +87,10 @@ def main(raw, environ):
         for name in names:
             if name and reviewable(name, settings):
                 queue.add(project_root, name, 'write')
+            for ident in store_lib.open_ids(project_root, name) if name \
+                    else []:
+                if ident != name:
+                    queue.add(project_root, ident, 'write')
     except (OSError, ValueError) as error:
         sys.stderr.write(f'fresheyes: queue: {error}\n')
     return 0

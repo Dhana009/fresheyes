@@ -63,24 +63,31 @@ def stop(settings, **extra):
                  'max_turns': settings['max_turns']}, **extra)
 
 
-def discovery(target, perspective, cycle, settings, knowledge):
+def _named(paths):
+    """Returns the work's files named for a goal line."""
+    return ', '.join(paths)
+
+
+def discovery(work, perspective, cycle, settings, knowledge):
     """Returns a discovery reviewer's card.
 
     Args:
-        target: The work's project-relative path.
+        work: The work (files.Work); its paths are the copies' paths.
         perspective: The perspective (kinds.read_perspective()).
-        cycle: The cycle (its pass bar and their_words).
+        cycle: The cycle (its pass bar, not_judged items and their_words).
         settings: The cycle's settings.
         knowledge: The run-folder paths of its knowledge pages.
     """
+    skip = set(cycle.get('not_judged') or [])
     items = [item for item in perspective['items']
-             if item['id'] in cycle['pass_bar']['items']]
+             if item['id'] in cycle['pass_bar']['items'] and
+             item['id'] not in skip]
     ids = [item['id'] for item in items]
-    return {
-        'goal': f'Judge {target} against the {perspective["name"]} '
-                'checklist',
+    card = {
+        'goal': f'Judge {_named(work.paths)} against the '
+                f'{perspective["name"]} checklist',
         'done_means': 'a verdict for every item ' + ', '.join(ids),
-        'touch_only': [target],
+        'touch_only': list(work.paths),
         'stop': stop(settings),
         'their_words': cycle['their_words'],
         'pass_bar': {'blocking': cycle['pass_bar']['blocking'],
@@ -90,6 +97,9 @@ def discovery(target, perspective, cycle, settings, knowledge):
         'checklist': items,
         'max_findings': settings['max_findings'],
     }
+    if work.binary:
+        card['not_text'] = sorted(work.binary)
+    return card
 
 
 def perspective_prompt(perspective, settings):
@@ -120,10 +130,16 @@ def step_prompt(step):
 
 
 def fixer_budget(lines, settings, more_room):
-    """Returns the fixer's max_lines: the copy's lines plus the larger of 5
+    """Returns one file's max_lines: the copy's lines plus the larger of 5
     and lines x fixer_growth rounded up, the whole doubled per more_room."""
     room = max(5, math.ceil(lines * settings['fixer_growth']))
     return (lines + room) * (2 ** more_room)
+
+
+def fixer_budgets(work, settings, more_room):
+    """Returns stop.max_lines: {text file: its budget} (v0.2 spec part 1)."""
+    return {path: fixer_budget(len(work.texts[path].splitlines()), settings,
+                               more_room) for path in work.text_paths()}
 
 
 def _bar(cycle):
@@ -143,24 +159,24 @@ def _shown(finding, proposals=None):
     return shown
 
 
-def fixer(target, findings, cycle, settings, knowledge, max_lines,
+def fixer(paths, findings, cycle, settings, knowledge, max_lines,
           proposals):
     """Returns the fixer's card.
 
     Args:
-        target: The copy's path in the run folder (the work's path).
+        paths: The copies' paths in the run folder (the work's text files).
         findings: The findings marked fix.
         cycle: The cycle.
         settings: The cycle's settings.
         knowledge: The run-folder paths of its pages.
-        max_lines: Its size budget.
+        max_lines: {file: its size budget}.
         proposals: {finding id: [cause proposals]}.
     """
     return {
-        'goal': f'Fix only the listed findings in {target}',
+        'goal': f'Fix only the listed findings in {_named(paths)}',
         'done_means': 'edited or not_edited for every finding: ' +
                       ', '.join(f['id'] for f in findings),
-        'touch_only': [target],
+        'touch_only': list(paths),
         'stop': stop(settings, max_lines=max_lines),
         'their_words': cycle['their_words'],
         'pass_bar': _bar(cycle),
@@ -169,14 +185,16 @@ def fixer(target, findings, cycle, settings, knowledge, max_lines,
     }
 
 
-def fix_checker(target, findings, cycle, settings, knowledge):
+def fix_checker(paths, findings, cycle, settings, knowledge):
     """Returns a fix checker's card: its findings, both round copies."""
+    previous = [f'previous/{path}' for path in paths]
+    current = [f'current/{path}' for path in paths]
     return {
-        'goal': f'For each listed finding, is it fixed in {target}?',
+        'goal': f'For each listed finding, is it fixed in {_named(paths)}?',
         'done_means': 'fixed or not_fixed for every finding: ' +
                       ', '.join(f['id'] for f in findings),
-        'touch_only': [f'previous/{target}', f'current/{target}'],
-        'previous': f'previous/{target}', 'current': f'current/{target}',
+        'touch_only': previous + current,
+        'previous': previous, 'current': current,
         'stop': stop(settings),
         'their_words': cycle['their_words'],
         'pass_bar': _bar(cycle),
@@ -185,11 +203,11 @@ def fix_checker(target, findings, cycle, settings, knowledge):
     }
 
 
-def break_checker(target, cycle, settings, knowledge):
+def break_checker(paths, cycle, settings, knowledge):
     """Returns the break checker's card; it sees only changes.md."""
     return {
-        'goal': f'Find Blocker or Major problems the changes to {target} '
-                'created',
+        'goal': f'Find Blocker or Major problems the changes to '
+                f'{_named(paths)} created',
         'done_means': 'every problem the changed lines created, each with '
                       'its line; none when nothing broke',
         'touch_only': ['changes.md'],
@@ -197,7 +215,7 @@ def break_checker(target, cycle, settings, knowledge):
         'their_words': cycle['their_words'],
         'pass_bar': _bar(cycle),
         'knowledge': knowledge,
-        'work_path': target,
+        'work_paths': list(paths),
     }
 
 
@@ -220,13 +238,9 @@ def cause_finder(target, finding, tries, assumptions, cycle, settings,
     }
 
 
-def changes(previous, current, context, target):
-    """Returns (changes.md's text, the changed lines, the shown lines).
-
-    Each changed line of current (marked *) and up to context lines around
-    it, with its line number in the work; deletions are named by the line
-    they followed.
-    """
+def _changes_of_file(previous, current, context, path):
+    """Returns (lines of changes.md, changed lines, shown lines) for one
+    text file."""
     old, new = previous.splitlines(), current.splitlines()
     matcher = difflib.SequenceMatcher(a=old, b=new, autojunk=False)
     changed = set()
@@ -241,9 +255,9 @@ def changes(previous, current, context, target):
     for line in anchors:
         shown.update(range(max(1, line - context),
                            min(len(new), line + context) + 1))
-    out = [f'# Changes in {target}', '',
-           'Lines marked * changed; the others are context. Numbers are '
-           'the work\'s own line numbers.', '']
+    if not (changed or deleted):
+        return [], changed, shown
+    out = [f'## {path}', '']
     previous_line = None
     for line in sorted(shown):
         if previous_line is not None and line != previous_line + 1:
@@ -256,4 +270,35 @@ def changes(previous, current, context, target):
         previous_line = line
     if 0 in deleted:
         out.append(f'  ({deleted[0]} line(s) deleted at the start)')
-    return '\n'.join(out) + '\n', changed, shown
+    return out + [''], changed, shown
+
+
+def changes(previous, current, context):
+    """Returns (changes.md's text, {file: changed lines}, {file: shown
+    lines}).
+
+    Under a heading per changed file: each changed line of the current copy
+    (marked *) and up to context lines around it, with its line number in
+    the file; deletions are named by the line they followed. A changed file
+    that is not text is named, not shown, with no lines.
+
+    Args:
+        previous: The previous round's copy (files.Work).
+        current: This round's copy (files.Work).
+        context: break_context_lines.
+    """
+    out = ['# Changes', '',
+           'Lines marked * changed; the others are context. Numbers are '
+           'each file\'s own line numbers.', '']
+    changed, shown = {}, {}
+    for path in current.paths:
+        if path in current.texts and path in previous.texts:
+            lines, one_changed, one_shown = _changes_of_file(
+                previous.texts[path], current.texts[path], context, path)
+            if lines:
+                out.extend(lines)
+                changed[path], shown[path] = one_changed, one_shown
+        elif previous.file_hash(path) != current.file_hash(path):
+            out += [f'## {path}', '', '(not text: it changed; not shown)', '']
+            changed[path], shown[path] = set(), set()
+    return '\n'.join(out).rstrip('\n') + '\n', changed, shown

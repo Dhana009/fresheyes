@@ -31,11 +31,18 @@ FIXER = '"goal": "Fix only'
 FIX_CHECK = '"goal": "For each listed finding'
 BREAK = '"goal": "Find Blocker'
 CAUSE = '"goal": "Name the assumption'
+# The v0.1 tests' small requirements file ran intent and ears once; at v0.2's
+# default level (medium) the requirements kind adds whole-list, so these
+# tests keep v0.1's pair (BUILD-LOG, v0.2 decisions).
+V01_LEVELS = {'light': {'perspectives': ['intent', 'ears'], 'runs': 1},
+              'medium': {'perspectives': ['intent', 'ears'], 'runs': 1},
+              'strong': {'perspectives': ['intent', 'ears'], 'runs': 2}}
 
 
-def finding(severity, quote=None, line=1, absence=None, evidence='why'):
+def finding(severity, quote=None, line=1, absence=None, evidence='why',
+            file=TARGET):
     """Returns one finding as a reviewer answers it."""
-    return {'severity': severity, 'location': {'file': TARGET, 'line': line},
+    return {'severity': severity, 'location': {'file': file, 'line': line},
             'quote': quote, 'absence': absence, 'evidence': evidence}
 
 
@@ -62,7 +69,9 @@ class Scenario:
     def __init__(self, test, work=WORK, **settings):
         self.test = test
         self.fake = support.FakeModel()
-        values = dict({'retries': 0, 'deadline_s': 20}, **settings)
+        values = dict({'retries': 0, 'deadline_s': 20,
+                       'kinds': {'requirements': {'levels': V01_LEVELS}}},
+                      **settings)
         self.home = self.fake.use(test, **values)
         support.pass_isolation()
         self.project = support.new_project(test)

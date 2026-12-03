@@ -144,8 +144,7 @@ class RoundsTest(unittest.TestCase):
         s.fake.plan([clean('intent'), step('ears', discovery({}))])
         out, _ = s.review()
         cycle = s.cycle()
-        self.assertEqual((out['cycle'], cycle['changed_lines'],
-                          cycle['size']), (2, None, len(FIXED.splitlines())))
+        self.assertEqual((out['cycle'], cycle['changed_lines']), (2, None))
         self.assertEqual(cycle['late'], [])
 
     def test_fixer_edit_to_another_file_is_refused_and_review_goes_on(self):
@@ -277,12 +276,14 @@ class RoundsTest(unittest.TestCase):
         self.assertEqual(s.read(), scenario.WORK)
         self.assertEqual((out['state'], out['waiting_for']),
                          ('waiting_for_person', 'fixer_budget'))
-        self.assertEqual(s.cards(scenario.FIXER)[-1]['stop']['max_lines'], 16)
+        self.assertEqual(s.cards(scenario.FIXER)[-1]['stop']['max_lines'],
+                         {TARGET: 16})
         controller.rule(s.project, TARGET, 'cycle', 'more_room')
         s.fake.plan([fixer(long), fix_check({ONE: 'fixed', TWO: 'fixed'}),
                      break_check()])
         out, _ = s.review()
-        self.assertEqual(s.cards(scenario.FIXER)[-1]['stop']['max_lines'], 32)
+        self.assertEqual(s.cards(scenario.FIXER)[-1]['stop']['max_lines'],
+                         {TARGET: 32})
         self.assertEqual(out['state'], 'passed')
 
     def test_a_ten_line_copy_has_at_least_five_lines_of_room(self):

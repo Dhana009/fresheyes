@@ -186,27 +186,11 @@
       "description": "The most the fixer's copy may grow in one round, as a share of its lines.",
       "default": 0.1
     },
-    "runs_per_perspective": {
-      "type": "string",
-      "title": "Runs per perspective",
-      "description": "by_size: each kind's size rows; always_3: three runs in every size row.",
-      "options": [
-        "by_size",
-        "always_3"
-      ],
-      "default": "by_size"
-    },
     "repeat_limit": {
       "type": "number",
       "title": "Failed repairs before a cause finder",
       "description": "Failed repairs of one finding before a fresh cause finder runs.",
       "default": 2
-    },
-    "round_cap": {
-      "type": "number",
-      "title": "Rounds per cycle",
-      "description": "Rounds in one cycle before the person is asked.",
-      "default": 3
     },
     "cycle_cap": {
       "type": "number",
@@ -231,6 +215,27 @@
       "title": "Days waiting for the person",
       "description": "Days a cycle waits for the person before it closes.",
       "default": 7
+    },
+    "default_level": {
+      "type": "string",
+      "title": "Review level when none is given",
+      "description": "The level a review runs at when the agent gives none and its kind sets none: light, medium or strong. level_rules can still raise it.",
+      "options": [
+        "light",
+        "medium",
+        "strong"
+      ],
+      "default": "medium"
+    },
+    "confirm_level": {
+      "type": "string",
+      "title": "Who confirms the level",
+      "description": "agent: the level the agent picks runs. person: each new review waits until you type \"fresheyes rule <id> cycle level <level>\".",
+      "options": [
+        "agent",
+        "person"
+      ],
+      "default": "agent"
     }
   }
 }

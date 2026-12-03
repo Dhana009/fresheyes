@@ -1,15 +1,18 @@
 """Checks findings against the work and merges round 1 into one list (code).
 
-spec.md, Merge: drop a finding whose item is not in the pass bar, whose quote
-(runs of white space read as one space) is not in the work, or whose absence
+spec.md, Merge: drop a finding whose item is not in the pass bar, whose file
+is not one of the work's paths (v0.2 spec part 1: an invented location),
+whose quote (runs of white space read as one space) is not in the work, or whose absence
 fails its rule; merge duplicates (same item and one quote holds the other,
 or for absences the same item and after_line) keeping the highest severity
 and that finding's evidence, found_by counting the runs; an item fails when
 any kept finding has it; findings at or above pass_blocking get ids
 c<cycle>-r1-<perspective>-<n>, numbered by severity then line; the rest are
-noted and never block.
+noted and never block. A finding on a file that is not text has no line and
+no quote or absence to check; its evidence names what was seen.
 """
 
+import posixpath
 import re
 
 from fresheyes import kinds
@@ -69,25 +72,60 @@ class Work:
                    for word in words)
 
 
-def check(finding, item, work, items, context):
+class Where:
+    """A review's files, for checking findings: a Work per text file, and
+    the paths of the other files."""
+
+    def __init__(self, work):
+        """Args: work: a files.Work."""
+        self.texts = {path: Work(work.texts[path])
+                      for path in work.text_paths()}
+        self.binary = set(work.binary)
+        self.paths = list(work.paths)
+
+
+def file_of(finding, paths):
+    """Returns the work path a finding's location names, or None."""
+    name = (finding.get('location') or {}).get('file')
+    if not isinstance(name, str) or not name.strip():
+        return None
+    name = name.strip()
+    while name.startswith('./'):
+        name = name[2:]
+    normal = posixpath.normpath(name)
+    return normal if normal in paths else None
+
+
+def check(finding, item, where, items, context):
     """Checks one finding's evidence in code.
 
     Args:
         finding: A finding from an answer (severity, location, quote,
             absence, evidence).
         item: Its checklist item.
-        work: The Work it is about.
-        items: The pass bar's items.
+        where: The Where it is about.
+        items: The pass bar's items it may name.
         context: break_context_lines.
 
     Returns:
-        (the finding with item set and its line fixed, None), or (None, why
-        it was dropped).
+        (the finding with item set and its file and line fixed, None), or
+        (None, why it was dropped).
     """
     if item not in items:
         return None, f'item {item} is not in the pass bar'
+    path = file_of(finding, where.paths)
+    if path is None:
+        named = (finding.get('location') or {}).get('file')
+        return None, f'its file {named!r} is not in the work'
     kept = dict(finding, item=item)
-    location = dict(finding.get('location') or {})
+    location = dict(finding.get('location') or {}, file=path)
+    if path in where.binary:
+        if not (finding.get('evidence') or '').strip():
+            return None, 'it names nothing seen in the file'
+        location['line'] = None
+        kept.update(quote=None, absence=None, location=location)
+        return kept, None
+    work = where.texts[path]
     quote = finding.get('quote')
     absence = finding.get('absence')
     if quote:
@@ -116,6 +154,10 @@ def same(one, other):
     """Returns whether two checked findings are duplicates."""
     if one['item'] != other['item']:
         return False
+    if one['location'].get('file') != other['location'].get('file'):
+        return False
+    if one['location'].get('line') is None:
+        return other['location'].get('line') is None
     if one.get('quote') and other.get('quote'):
         left, right = normalise(one['quote']), normalise(other['quote'])
         return left in right or right in left
@@ -127,8 +169,9 @@ def same(one, other):
 
 def _rank(finding):
     """Sort key: most severe first, then by line."""
+    location = finding['location']
     return (-kinds.SEVERITY_ORDER.index(finding['severity']),
-            finding['location'].get('line', 0))
+            location.get('file') or '', location.get('line') or 0)
 
 
 def keep_most_severe(findings, most):
@@ -138,18 +181,22 @@ def keep_most_severe(findings, most):
     return ordered[:most], len(ordered) > most
 
 
-def round_one(runs, work, pass_bar, cycle, context, changed_lines=None):
+def round_one(runs, where, pass_bar, cycle, context, changed_lines=None,
+              items=None):
     """Merges round 1's answers into the frozen list.
 
     Args:
         runs: [{"perspective", "run", "findings": [checked-or-not findings,
             each with "item"]}].
-        work: The Work.
+        where: The Where.
         pass_bar: {"blocking", "items", ...}.
         cycle: The cycle number.
         context: break_context_lines.
-        changed_lines: After a pass, the set of changed line numbers; a
+        changed_lines: After a pass, {path: changed line numbers} of the
+            files that changed ([] for a changed file that is not text); a
             finding elsewhere becomes a late find. None for a full cycle.
+        items: The items a finding may name (the pass bar's, less those not
+            judged), or None for the pass bar's.
 
     Returns:
         {"list": findings, "verdicts": {item: verdict}, "dropped": [...],
@@ -161,8 +208,9 @@ def round_one(runs, work, pass_bar, cycle, context, changed_lines=None):
     for one_run in runs:
         label = f'{one_run["perspective"]}-{one_run["run"]}'
         for raw in one_run['findings']:
-            finding, why = check(raw, raw.get('item'), work,
-                                 pass_bar['items'], context)
+            finding, why = check(raw, raw.get('item'), where,
+                                 pass_bar['items'] if items is None
+                                 else items, context)
             if finding is None:
                 dropped.append({'run': label, 'item': raw.get('item'),
                                 'why': why})
@@ -191,11 +239,18 @@ def round_one(runs, work, pass_bar, cycle, context, changed_lines=None):
 
 
 def _on_changed(finding, changed_lines):
-    """Returns whether a finding sits on a changed line."""
+    """Returns whether a finding sits on a changed line (any finding on a
+    changed file that is not text)."""
+    path = finding['location'].get('file')
+    if path not in changed_lines:
+        return False
     line = finding['location'].get('line')
+    if line is None:
+        return True
+    lines = set(changed_lines[path])
     if finding.get('absence'):
-        return line in changed_lines or (line + 1) in changed_lines
-    return line in changed_lines
+        return line in lines or (line + 1) in lines
+    return line in lines
 
 
 def _number(findings, blocking, cycle):

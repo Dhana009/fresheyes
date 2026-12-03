@@ -1,9 +1,11 @@
 """Kinds and perspectives: which work is which kind, and what it is checked for.
 
 A kind file (defaults/kinds/<kind>.json) names its paths, gate, request and
-assumption sections, pass_blocking, optional severities and by_size rows
-(spec.md, Formats). A perspective file (defaults/perspectives/<name>.md) has a
-front matter (name, version, knowledge) and a checklist of '- <id>: <question>'
+assumption sections, pass_blocking, optional severities, its levels (the
+perspectives and runs of light, medium and strong) and default_level (v0.2
+spec parts 2 and 3). A kind with paths [] is never matched by a path: the
+any kind, used by review --work. A perspective file
+(defaults/perspectives/<name>.md) has a front matter (name, version, knowledge) and a checklist of '- <id>: <question>'
 lines; _common.md holds the role, rules and report shape all share.
 A setting kinds.<kind>.<key> overrides one key of a kind file.
 """
@@ -19,6 +21,13 @@ COMMON = '_common'
 _ITEM = re.compile(r'^- ([a-z0-9-]+\.[a-z0-9-]+): (.+)$')
 _SEVERITIES_NAME = 'severities.json'
 SEVERITY_ORDER = ('Nit', 'Major', 'Blocker')
+LEVELS = ('light', 'medium', 'strong')
+ANY = 'any'
+OWN = 'own'
+# The request perspectives: every level of a kind holds one of them, and with
+# no request their items are not judged (and quick's asked item).
+REQUEST_PERSPECTIVES = ('intent', 'asked', 'quick')
+_REQUEST_ITEMS = ('quick.asked',)
 
 
 class KindError(ValueError):
@@ -170,14 +179,15 @@ def _read_kind(path):
     return kind
 
 
-def _rows_add(old_rows, new_rows):
-    """Returns whether new size rows only add: the same rows (by max_lines),
-    each with every old perspective and at least the old runs."""
-    if not isinstance(new_rows, list) or len(new_rows) != len(old_rows):
+def _levels_add(old_levels, new_levels):
+    """Returns whether new levels only add: the same level names, each with
+    every old perspective and at least the old runs."""
+    if not isinstance(new_levels, dict) or set(new_levels) != set(
+            old_levels):
         return False
-    for old, new in zip(old_rows, new_rows):
-        if not isinstance(new, dict) or new.get('max_lines') != \
-                old.get('max_lines'):
+    for name, old in old_levels.items():
+        new = new_levels[name]
+        if not isinstance(new, dict):
             return False
         if not set(old.get('perspectives', [])) <= set(
                 new.get('perspectives', [])):
@@ -185,6 +195,11 @@ def _rows_add(old_rows, new_rows):
         if int(new.get('runs', 0)) < int(old.get('runs', 1)):
             return False
     return True
+
+
+def level_at_least(level, other):
+    """Returns whether a level is at or above another."""
+    return LEVELS.index(level) >= LEVELS.index(other)
 
 
 def _add_to_kind(kind, overrides, source, ignored):
@@ -196,8 +211,11 @@ def _add_to_kind(kind, overrides, source, ignored):
                 one for one in value if one not in kind.get('deny_paths', [])]
         elif key == 'pass_blocking' and value == 'Major':
             kind['pass_blocking'] = 'Major'
-        elif key == 'by_size' and _rows_add(kind.get('by_size', []), value):
-            kind['by_size'] = value
+        elif key == 'levels' and _levels_add(kind.get('levels', {}), value):
+            kind['levels'] = value
+        elif (key == 'default_level' and value in LEVELS and
+              level_at_least(value, kind.get('default_level') or 'light')):
+            kind['default_level'] = value
         else:
             ignored.append(f'{source}: kinds.{kind.get("name")}.{key} (it '
                            'may only add to a review)')
@@ -266,20 +284,38 @@ def severities(kind):
         default_severities()
 
 
-def size_row(kind, size):
-    """Returns the first by_size row whose max_lines is at least size."""
-    for row in kind.get('by_size', []):
-        limit = row.get('max_lines')
-        if limit is None or size <= limit:
-            return row
-    raise KindError(f'kind {kind.get("name")} has no size row for {size}')
+def level_row(kind, level):
+    """Returns a kind's {"perspectives", "runs"} for a level.
+
+    Raises:
+        KindError: the kind has no such level.
+    """
+    row = (kind.get('levels') or {}).get(level)
+    if not isinstance(row, dict):
+        raise KindError(f'kind {kind.get("name")} has no level {level}')
+    return row
 
 
-def runs_of(row, settings):
-    """Returns the runs per perspective for a size row."""
-    if settings.get('runs_per_perspective') == 'always_3':
-        return 3
-    return int(row.get('runs', 1))
+def is_request_item(item):
+    """Returns whether an item is judged only against a request."""
+    return (item.split('.', 1)[0] in ('intent', 'asked') or
+            item in _REQUEST_ITEMS)
+
+
+def with_own(every, checks):
+    """Returns the perspectives with own built from the --check lines.
+
+    own's text comes from its file (defaults/perspectives/own.md); its items
+    are own.1, own.2... in the order given.
+    """
+    if not checks:
+        return every
+    base = dict(every.get(OWN) or {'name': OWN, 'version': None,
+                                    'knowledge': [], 'text': '', 'body': '',
+                                    'path': None})
+    base['items'] = [{'id': f'{OWN}.{number}', 'question': question}
+                     for number, question in enumerate(checks, 1)]
+    return dict(every, **{OWN: base})
 
 
 def at_or_above(severity, blocking):

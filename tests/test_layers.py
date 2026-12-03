@@ -27,8 +27,8 @@ _STANDIN_KIND = {
     'name': 'standin', 'paths': ['**/*.standin.md'], 'gate': 'plugin',
     'assumptions_from': None, 'request_from': 'Request',
     'pass_blocking': 'Major',
-    'by_size': [{'max_lines': None, 'perspectives': ['intent', 'standin-check'],
-                 'runs': 1}]}
+    'levels': {level: {'perspectives': ['intent', 'standin-check'], 'runs': 1}
+               for level in ('light', 'medium', 'strong')}}
 _STANDIN_PERSPECTIVE = '''---
 name: standin-check
 version: 1
@@ -78,7 +78,7 @@ class LayersTest(unittest.TestCase):
     def test_a_project_setting_outside_what_it_may_set_is_ignored(self):
         """Harm: a project loosening its review."""
         s = scenario.Scenario(self)
-        _project_layer(s, {'round_cap': 10, 'max_runs': 4,
+        _project_layer(s, {'cycle_cap': 10, 'max_runs': 4,
                            'secret_patterns': ['proj-[0-9]+'],
                            'kinds': {'requirements': {
                                'pass_blocking': 'Blocker',
@@ -86,8 +86,8 @@ class LayersTest(unittest.TestCase):
                                'severities': {'Blocker': 'x', 'Major': 'y',
                                               'Nit': 'z'}}}})
         settings = settings_lib.load(s.project)
-        self.assertEqual((settings['round_cap'], settings['max_runs']),
-                         (3, 9))
+        self.assertEqual((settings['cycle_cap'], settings['max_runs']),
+                         (2, 9))
         self.assertIn('proj-[0-9]+', settings['secret_patterns'])
         kind = kinds.kinds(settings)['requirements']
         self.assertEqual((kind['pass_blocking'], kind['deny_paths']),
@@ -96,7 +96,7 @@ class LayersTest(unittest.TestCase):
         s.fake.plan([clean('intent'), clean('ears')])
         s.review()
         text = s.report()
-        for key in ('project: round_cap', 'project: max_runs',
+        for key in ('project: cycle_cap', 'project: max_runs',
                     'kinds.requirements.pass_blocking',
                     'kinds.requirements.severities'):
             self.assertIn(key, text)
@@ -135,7 +135,8 @@ class LayersTest(unittest.TestCase):
                 'file_path': os.path.join(s.project, name)}}), _env())
         self.assertEqual(queue.targets(s.project), [])
         s.fake.plan([clean('intent'), step('standin-check', discovery({
-            'standin-check.titled': [finding('Major', 'Body.', 7)]}))])
+            'standin-check.titled': [finding('Major', 'Body.', 7,
+                                             file=name)]}))])
         done = subprocess.run([support.BIN, 'review', name], cwd=s.project,
                               capture_output=True, text=True, check=False,
                               env=dict(os.environ))
@@ -171,9 +172,9 @@ class LayersTest(unittest.TestCase):
         s = scenario.Scenario(self, max_runs=5)
         _write_json(_user_file('kinds', 'noint.json'),
                     dict(_STANDIN_KIND, name='noint', paths=['x/*.md'],
-                         by_size=[{'max_lines': None,
-                                   'perspectives': ['standin-check'],
-                                   'runs': 1}]))
+                         levels={level: {'perspectives': ['standin-check'],
+                                         'runs': 1}
+                                 for level in ('light', 'medium', 'strong')}))
         state.write_text(_user_file('perspectives', 'standin-check.md'),
                          _STANDIN_PERSPECTIVE)
         done = subprocess.run([support.BIN, 'check'], cwd=s.project,
@@ -181,10 +182,10 @@ class LayersTest(unittest.TestCase):
                               env=dict(os.environ))
         problems = ' | '.join(json.loads(done.stdout)['problems'])
         self.assertEqual(done.returncode, constants.EXIT_ERROR)
-        self.assertIn('kind noint: the size row up to None lines has no '
-                      'intent', problems)
-        self.assertIn('kind requirements: the size row up to None lines '
-                      'needs 9 processes, more than max_runs 5', problems)
+        self.assertIn('kind noint: level light has no request perspective',
+                      problems)
+        self.assertIn('kind any: level strong needs 6 processes, more than '
+                      'max_runs 5', problems)
 
     def test_check_refuses_two_items_with_one_id(self):
         """Harm: findings filed under the wrong item."""
@@ -249,8 +250,8 @@ class LayersTest(unittest.TestCase):
             'ears.testable': [finding('Major', 'within 2 seconds', 11)]}))])
         out, _ = s.review()
         cycle = s.cycle()
-        self.assertEqual((out['cycle'], cycle['size'],
-                          cycle['changed_lines']), (2, 1, [11]))
+        self.assertEqual((out['cycle'], cycle['changed_lines']),
+                         (2, {TARGET: [11]}))
         self.assertEqual(out['open'], ['c2-r1-ears-1'])
         self.assertEqual(s.findings()[0]['location']['line'], 11)
         self.assertEqual([late['item'] for late in cycle['late']],
@@ -308,7 +309,8 @@ class HubTest(unittest.TestCase):
         expected = {f'{step_name}_{part}' for step_name in constants.STEPS
                     for part in ('model', 'effort')}
         expected |= {key for key in defaults if key not in
-                     ('model_command', 'kinds', 'secret_patterns', 'steps')}
+                     ('model_command', 'kinds', 'secret_patterns', 'steps',
+                      'levels', 'level_rules')}
         self.assertEqual(set(fields), expected)
         for name, field in fields.items():
             self.assertIn(field['type'], ('boolean', 'number', 'string'), name)

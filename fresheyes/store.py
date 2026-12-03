@@ -1,14 +1,19 @@
-"""One target's files under .fresheyes/targets/<target>/ (spec.md, Files).
+"""One review's files under .fresheyes/targets/<id>/ (spec.md, Files).
 
-Per target: reviews.jsonl (one record per round), lock, queued; per cycle:
+A review is named by its id (v0.2 spec part 1): a file's project-relative
+path for the v0.1 form, else the --work review's name or hash. Per review:
+work.json (the --work paths; none for the v0.1 form, whose one path is the
+id), reviews.jsonl (one record per round), lock, queued; per cycle:
 cycle-<n>/cycle.json (the cycle's state, settings and pass bar), list.json,
-round-<r>/<the work's path> (the copy), request.md, decisions.jsonl,
-rulings.jsonl, proposals.jsonl, report.md.
+round-<r>/<each work path> (the copies), request.md, decisions.jsonl,
+rulings.jsonl, proposals.jsonl, report.md. .fresheyes/index.json maps each
+work path to the ids of its open cycles.
 """
 
 import os
 import re
 
+from fresheyes import files
 from fresheyes import state
 
 _CYCLE = re.compile(r'^cycle-(\d+)$')
@@ -17,23 +22,79 @@ QUEUED = 'queued'
 DECISIONS = 'decisions.jsonl'
 RULINGS = 'rulings.jsonl'
 PROPOSALS = 'proposals.jsonl'
+WORK = 'work.json'
+INDEX = 'index.json'
+FIXER_COPY = 'fixer-copy'
+_ENDED = ('passed', 'closed_unresolved', 'rewritten')
+
+
+def index_path(project_root):
+    """Returns .fresheyes/index.json."""
+    return os.path.join(state.state_root(project_root), INDEX)
+
+
+def open_ids(project_root, path):
+    """Returns the ids of the open cycles whose work holds a path."""
+    return list(state.read_json(index_path(project_root), {}).get(path, []))
+
+
+def _update_index(project_root, ident, paths, is_open):
+    """Adds or removes one id under each of its paths in index.json."""
+    index = state.read_json(index_path(project_root), {})
+    changed = False
+    for path in paths:
+        ids = index.get(path, [])
+        if is_open and ident not in ids:
+            index[path] = ids + [ident]
+            changed = True
+        elif not is_open and ident in ids:
+            ids = [one for one in ids if one != ident]
+            if ids:
+                index[path] = ids
+            else:
+                index.pop(path, None)
+            changed = True
+    if changed:
+        state.write_json(index_path(project_root), index)
 
 
 class Store:
-    """The files of one target."""
+    """The files of one review."""
 
     def __init__(self, project_root, target):
         self.project_root = project_root
         self.target = state.target_path(target)
         self.dir = state.target_dir(project_root, self.target)
 
-    def work_path(self):
-        """Returns the target's absolute path in the project."""
-        return os.path.join(self.project_root, *self.target.split('/'))
+    def paths(self):
+        """Returns the work's project-relative paths: work.json's, else the
+        id itself (the v0.1 form)."""
+        data = state.read_json(os.path.join(self.dir, WORK), {})
+        paths = data.get('paths')
+        return list(paths) if paths else [self.target]
+
+    def is_work_id(self):
+        """Returns whether this review was started with --work."""
+        return os.path.isfile(os.path.join(self.dir, WORK))
+
+    def write_paths(self, paths):
+        """Keeps a --work review's paths in work.json."""
+        state.ensure_state_root(self.project_root)
+        state.write_json(os.path.join(self.dir, WORK), {'paths': list(paths)})
+
+    def work_path(self, path=None):
+        """Returns a work file's absolute path in the project."""
+        return os.path.join(self.project_root,
+                            *(path or self.paths()[0]).split('/'))
 
     def read_work(self):
-        """Returns the target's text, or None when it cannot be read."""
-        return state.read_text(self.work_path())
+        """Returns the work's files (files.Work), or None when one cannot be
+        read."""
+        return files.read(self.project_root, self.paths())
+
+    def write_work(self, work, only=None):
+        """Writes work files into the project."""
+        files.write(self.project_root, work, only)
 
     def cycle_dir(self, number):
         """Returns cycle-<n>/."""
@@ -62,23 +123,34 @@ class Store:
         return self.read_cycle(numbers[-1]) if numbers else None
 
     def write_cycle(self, cycle):
-        """Writes a cycle's cycle.json."""
+        """Writes a cycle's cycle.json and keeps index.json in step."""
         state.ensure_state_root(self.project_root)
         state.write_json(os.path.join(self.cycle_dir(cycle['cycle']),
                                       'cycle.json'), cycle)
+        _update_index(self.project_root, self.target, self.paths(),
+                      cycle['state'] not in _ENDED)
 
-    def copy_path(self, number, round_number):
-        """Returns cycle-<n>/round-<r>/<the work's path>."""
-        return os.path.join(self.cycle_dir(number), f'round-{round_number}',
-                            *self.target.split('/'))
+    def copy_dir(self, number, round_number):
+        """Returns cycle-<n>/round-<r>/, which holds the work's copies under
+        their project-relative paths."""
+        return os.path.join(self.cycle_dir(number), f'round-{round_number}')
 
-    def save_copy(self, number, round_number, text):
+    def save_copy(self, number, round_number, work):
         """Keeps the round's copy of the work."""
-        state.write_text(self.copy_path(number, round_number), text)
+        files.write(self.copy_dir(number, round_number), work)
 
     def read_copy(self, number, round_number):
-        """Returns a round's copy, or None."""
-        return state.read_text(self.copy_path(number, round_number))
+        """Returns a round's copy (files.Work), or None."""
+        return files.read(self.copy_dir(number, round_number), self.paths())
+
+    def save_fixer_copy(self, number, work):
+        """Keeps the fixer's copy beside the cycle, for its write-back."""
+        files.write(os.path.join(self.cycle_dir(number), FIXER_COPY), work)
+
+    def read_fixer_copy(self, number):
+        """Returns the fixer's kept copy (files.Work), or None."""
+        return files.read(os.path.join(self.cycle_dir(number), FIXER_COPY),
+                          self.paths())
 
     def read_list(self, number):
         """Returns cycle-<n>/list.json ([] when there is none)."""

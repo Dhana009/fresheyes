@@ -128,7 +128,7 @@ class RunTest(unittest.TestCase):
     def test_fixer_scope_allows_edit_of_its_copy_only(self):
         """Harm: a fixer editing files other than its copy."""
         self.fake.plan([support.reply({'ok': True})])
-        job = self.job(step='fixer', edit_path='docs/requirements.md')
+        job = self.job(step='fixer', edit_paths=('docs/requirements.md',))
         run.run_one(job, self.settings, self.project)
         self.assertEqual(self.flag('--tools'), 'Read,Grep,Glob,Edit')
         with open(self.flag('--settings'), encoding='utf-8') as handle:

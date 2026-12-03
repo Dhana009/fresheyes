@@ -42,7 +42,10 @@
                 "type": "string"
               },
               "line": {
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ]
               }
             }
           },

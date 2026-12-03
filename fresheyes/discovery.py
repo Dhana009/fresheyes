@@ -1,7 +1,8 @@
 """Round 1: find once, widely (spec.md, Merge; design.md step 1).
 
-Each perspective of the cycle's size row runs in its own fresh processes over
-the whole work; code checks and merges their answers into one frozen list.
+Each perspective of the cycle's level runs in its own fresh processes over
+the whole work (every file); code checks and merges their answers into one
+frozen list.
 """
 
 from fresheyes import cards
@@ -12,10 +13,16 @@ from fresheyes import run as run_lib
 from fresheyes import states
 
 
-def _prepare(job_folder, target, text, pages):
+def _prepare(job_folder, work, pages):
     """Copies the work and the knowledge pages into a run folder."""
-    run_lib.copy_text(job_folder, target, text)
+    run_lib.copy_work(job_folder, work)
     return cards.copy_knowledge(job_folder, pages)
+
+
+def judged_items(cycle):
+    """Returns the pass bar's items less those not judged."""
+    skip = set(cycle.get('not_judged') or [])
+    return [item for item in cycle['pass_bar']['items'] if item not in skip]
 
 
 def run(context, cycle):
@@ -23,21 +30,21 @@ def run(context, cycle):
     store = context.store
     settings = cycle['settings']
     store.save_copy(cycle['cycle'], 1, context.work)
-    cycle['left_hash'] = context_lib.text_hash(context.work)
-    every = kinds.perspectives(settings)
+    cycle['left_hash'] = context.work.hash()
+    every = kinds.with_own(kinds.perspectives(settings), cycle.get('checks'))
+    items = judged_items(cycle)
     judged = [name for name in cycle['perspectives']
-              if not (name == 'intent' and
-                      cycle['their_words'].get('source') == 'none')]
+              if any(item['id'] in items for item in every[name]['items'])]
     jobs = []
     for name in judged:
         perspective = every[name]
         texts, pages = cards.perspective_prompt(perspective, settings)
-        for number in range(1, cycle['runs'] + 1):
+        for number in range(1, cycle['runs'][name] + 1):
             folder = run_lib.make_run_folder()
-            knowledge = _prepare(folder, store.target, context.work, pages)
+            knowledge = _prepare(folder, context.work, pages)
             jobs.append(run_lib.Job(
                 step='discovery', perspective=name,
-                card=cards.discovery(store.target, perspective, cycle,
+                card=cards.discovery(context.work, perspective, cycle,
                                      settings, knowledge),
                 schema=context_lib.schema('discovery'),
                 prompt_file=cards.write_prompt(folder, texts),
@@ -68,17 +75,14 @@ def run(context, cycle):
                 f'kept its {len(kept)} most severe (max_findings)')
         runs.append({'perspective': job.perspective,
                      'run': job.label.rsplit('-', 1)[1], 'findings': kept})
-    work = merge.Work(context.work)
-    merged = merge.round_one(runs, work, cycle['pass_bar'], cycle['cycle'],
+    merged = merge.round_one(runs, merge.Where(context.work),
+                             cycle['pass_bar'], cycle['cycle'],
                              settings['break_context_lines'],
-                             set(cycle['changed_lines'])
-                             if cycle['changed_lines'] is not None else None)
+                             cycle['changed_lines'], items)
     context.dropped.extend(merged['dropped'])
     verdicts = merged['verdicts']
-    if cycle['their_words'].get('source') == 'none':
-        for item in verdicts:
-            if item.startswith('intent.'):
-                verdicts[item] = 'not_judged'
+    for item in cycle.get('not_judged') or []:
+        verdicts[item] = 'not_judged'
     cycle['verdicts'] = verdicts
     for index, late in enumerate(merged['late'], 1):
         cycle['late'].append(dict(late, id=f'c{cycle["cycle"]}-r1-late-'

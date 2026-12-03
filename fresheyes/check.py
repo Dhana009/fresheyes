@@ -1,9 +1,11 @@
 """fresheyes check: are the kind and perspective files usable? (spec.md).
 
-Refuses two items with one id, a size row without intent, a size row needing
-more than max_runs processes, a size row naming an unknown perspective, a
-perspective that names a knowledge page the plugin does not ship, and a
-project file two kinds' paths match (naming both kinds).
+Refuses two items with one id, a level without the kind's request
+perspective (intent, asked or quick), a level whose perspectives x runs
+exceed max_runs, a level naming an unknown perspective, a kind with no
+levels or a default_level it lacks, a perspective that names a knowledge
+page the plugin does not ship, and a project file two kinds' paths match
+(naming both kinds).
 """
 
 import os
@@ -25,23 +27,29 @@ def _pages_missing(perspective):
 def _kind_problems(name, kind, every, settings):
     """Returns one kind's problems."""
     problems = []
-    for row in kind.get('by_size', []):
+    rows = kind.get('levels') or {}
+    for level in kinds.LEVELS:
+        row = rows.get(level)
+        if not isinstance(row, dict):
+            problems.append(f'kind {name}: no level {level}')
+            continue
         names = row.get('perspectives', [])
-        if 'intent' not in names:
-            problems.append(f'kind {name}: the size row up to '
-                            f'{row.get("max_lines")} lines has no intent')
+        if not any(one in names for one in kinds.REQUEST_PERSPECTIVES):
+            problems.append(f'kind {name}: level {level} has no request '
+                            'perspective (intent, asked or quick)')
         unknown = [one for one in names if one not in every]
         if unknown:
             problems.append(f'kind {name}: unknown perspective(s) '
                             f'{", ".join(unknown)}')
-        runs = kinds.runs_of(row, settings)
+        runs = int(row.get('runs', 1))
         if len(names) * runs > settings['max_runs']:
-            problems.append(f'kind {name}: the size row up to '
-                            f'{row.get("max_lines")} lines needs '
+            problems.append(f'kind {name}: level {level} needs '
                             f'{len(names) * runs} processes, more than '
                             f'max_runs {settings["max_runs"]}')
-    if not kind.get('by_size'):
-        problems.append(f'kind {name}: no size rows')
+    default = kind.get('default_level')
+    if default is not None and default not in kinds.LEVELS:
+        problems.append(f'kind {name}: default_level {default} is not a '
+                        'level')
     return problems
 
 

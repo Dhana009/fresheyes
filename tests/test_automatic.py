@@ -166,7 +166,8 @@ class AutomaticReviewTest(unittest.TestCase):
         self.assertEqual(s.read(), FIXED)
         out, _ = s.review()
         self.assertEqual(out['state'], 'passed')
-        self.assertEqual(s.store.read_copy(1, 2), s.read())
+        self.assertEqual(s.store.read_copy(1, 2).text(scenario.TARGET),
+                         s.read())
         self.assertEqual(s.store.records()[-1]['round'], 2)
 
     def test_write_back_killed_before_the_target_is_written_is_redone(self):
@@ -285,7 +286,7 @@ class CauseFinderTest(unittest.TestCase):
 
     def test_two_failed_repairs_run_a_cause_finder_for_the_next_fixer(self):
         """Harm: the same wall hit again."""
-        s, out = self._two_failures(round_cap=4)
+        s, out = self._two_failures(levels={'medium': {'round_cap': 4}})
         self.assertEqual(out['state'], 'fixing')
         self.assertEqual(out['proposals'][0]['proposal'], 'c1-cause-1')
         self.assertEqual(out['proposals'][0]['finding'], TWO)
@@ -310,7 +311,7 @@ class CauseFinderTest(unittest.TestCase):
 
     def test_a_failed_cause_finder_is_noted_and_the_cycle_goes_on(self):
         """Harm: a cycle stuck on a cause."""
-        s = scenario.Scenario(self, round_cap=4)
+        s = scenario.Scenario(self, levels={'medium': {'round_cap': 4}})
         s.fake.plan(round_one_two_findings())
         s.review()
         for number in (1, 2):
@@ -326,7 +327,8 @@ class CauseFinderTest(unittest.TestCase):
 
     def test_with_fixer_author_the_output_carries_the_cause(self):
         """Harm: the author fixing blind to the cause."""
-        s = scenario.Scenario(self, fixer='author', round_cap=4)
+        s = scenario.Scenario(self, fixer='author',
+                              levels={'medium': {'round_cap': 4}})
         s.fake.plan(round_one_two_findings())
         s.review()
         for number in (1, 2):
@@ -396,7 +398,7 @@ class RulingsTest(unittest.TestCase):
         self.assertEqual((out['state'], s.store.records()[-1]['ended_by']),
                          ('passed', 'person'))
 
-        capped = scenario.Scenario(self, round_cap=2)
+        capped = scenario.Scenario(self, levels={'medium': {'round_cap': 2}})
         capped.fake.plan(round_one_two_findings())
         capped.review()
         mark_all(capped)

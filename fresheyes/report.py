@@ -24,9 +24,12 @@ def mask(text, patterns):
 
 
 def _where(finding):
-    """Returns 'line N' for a finding."""
-    line = (finding.get('location') or {}).get('line')
-    return f'line {line}' if line is not None else 'no line'
+    """Returns '<file> line N' for a finding ('no line' on a file that is
+    not text)."""
+    location = finding.get('location') or {}
+    line = location.get('line')
+    where = f'line {line}' if line is not None else 'no line'
+    return f'{location["file"]} {where}' if location.get('file') else where
 
 
 def _finding_line(finding):
@@ -74,6 +77,9 @@ def build(target, cycle, findings, extra, settings):
         out.extend('> ' + line for line in words.get('text', '').splitlines())
     out += ['', f'## State: {cycle["state"]} (cycle {cycle["cycle"]}, '
                 f'round {cycle["round"]})', '']
+    if cycle.get('level'):
+        out += [f'Level {cycle["level"]} (set by {cycle.get("level_by")}); '
+                f'files: {", ".join(cycle.get("paths") or [target])}', '']
     if extra.get('waiting_for'):
         out.append(f'Waiting for the person: {extra["waiting_for"]}. '
                    'Step back and reconsider the approach; rule by typing '

@@ -1,0 +1,32 @@
+{
+  "name": "any",
+  "paths": [],
+  "gate": "on_request",
+  "assumptions_from": null,
+  "request_from": null,
+  "pass_blocking": "Major",
+  "levels": {
+    "light": {
+      "perspectives": [
+        "quick"
+      ],
+      "runs": 1
+    },
+    "medium": {
+      "perspectives": [
+        "asked",
+        "correct"
+      ],
+      "runs": 1
+    },
+    "strong": {
+      "perspectives": [
+        "asked",
+        "correct",
+        "harm"
+      ],
+      "runs": 2
+    }
+  },
+  "default_level": "medium"
+}

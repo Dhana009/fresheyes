@@ -58,9 +58,8 @@ class RoundOneTest(unittest.TestCase):
 
     def test_duplicates_from_two_runs_merge_with_the_highest_severity(self):
         """Harm: one problem on the list twice and fixed twice."""
-        rows = [{'max_lines': None, 'perspectives': ['intent', 'ears'],
-                 'runs': 2}]
-        s = scenario.Scenario(self, kinds={'requirements': {'by_size': rows}})
+        rows = {'medium': {'perspectives': ['intent', 'ears'], 'runs': 2}}
+        s = scenario.Scenario(self, kinds={'requirements': {'levels': rows}})
         s.fake.plan([clean('intent'), clean('intent'),
                      step('ears', discovery({'ears.one-thing': [
                          finding('Major', _STORE, 9, evidence='major one')]})),

@@ -246,3 +246,59 @@ before reading it (`os.environ.clear()` runs before `clean_environ()`), so the u
 * No live test with plugboard installed (plan step 7 is the lead's): the hub module is type-checked, not loaded in a
   session.
 * No live end-to-end review with the real `claude -p` beyond the phase-1 self-check (plan step 7).
+
+
+# fresheyes v0.2: build log
+
+Plan step 3: phases 1 to 4 of [docs/design/v0.2/spec.md](docs/design/v0.2/spec.md) part 9. Each phase: what was built,
+the tests (N of M, with the unittest summary line), the v0.2 decisions, and what could not be done.
+
+## v0.2 phase 1: ids, --work, kind any, levels, level_rules, confirm_level, non-text files
+
+**Built**
+* `fresheyes/files.py`: a review's files (`Work`: text files by path, the other files' bytes), text told by UTF-8 with no
+  NUL byte, one hash over all. `fresheyes/review_id.py`: the id (`--name`, else `w-` + 8 hex of the sorted paths) and
+  the `--work` paths. `fresheyes/levels.py`: the level of a cycle (pick, floor of `level_rules`, effort shift, apply).
+* `store.py`: `work.json` per `--work` review, copies of every file per round, `fixer-copy/` per file, and
+  `.fresheyes/index.json` (path to open ids) kept in step by every cycle write.
+* Merge, cards, discovery, fixer, fix and break checks, the rewrite rule and the cause finder now run over several files:
+  `location.file` must be a work path; `changes.md` has a heading per file; `stop.max_lines` is a map; the write-back
+  is marked and finished file by file; the rewrite share is over all text files.
+* `defaults/kinds/any.json`, `defaults/perspectives/{quick,asked,correct,harm,own}.md`; the requirements kind's
+  `by_size` became `levels`; settings `levels`, `default_level`, `level_rules`, `confirm_level`; `round_cap` and
+  `runs_per_perspective` removed from settings and `userConfig`.
+* CLI: `review --work … [--ask|--request] [--level] [--why] [--check…] [--fixer author] [--name]`; `review|status|decide <id>`;
+  the `level` ruling (`fresheyes rule <id> cycle level <level>`). `check` checks levels.
+
+**Tests:** 125 of 125 run, 124 passed, 1 skipped (the live test, run only with `FRESHEYES_LIVE=1`). Unittest:
+`Ran 125 tests … OK (skipped=1)`. New: `tests/test_work.py` (10). The 115 earlier tests pass; changed only where the
+format changed: levels in place of `by_size`/`round_cap`, `changed_lines` and `max_lines` as maps, `location.file`
+on stand-in findings, `edit_paths`.
+
+**v0.2 decisions**
+* The request perspectives are `intent`, `asked` and `quick` (spec 2 names them; no kind field says which). With no
+  request, items `intent.*`, `asked.*` and `quick.asked` are not judged: removed from the card's checklist, marked
+  `not_judged`, and a perspective with no judged item left does not run (as v0.1 skipped intent).
+* `own` has a file, `defaults/perspectives/own.md` (its prompt text; no items); its items come from `--check`. With
+  `own`, a cycle's processes are perspectives × runs + 1, checked against `max_runs` when the cycle starts; `check`
+  checks perspectives × runs, as spec 2 says.
+* A cycle's `runs` is now a map, perspective to runs (`own` has 1 at every level).
+* Options refused on an open cycle (spec 1): `--request` as well as `--ask`, `--level`, `--why`, `--check` and
+  `--fixer`, in both forms; `--work` and `--name` only name the id.
+* `deny_paths`: a `--work` path matched by any kind's `deny_paths` is refused (spec 1 says "a kind's"; kind `any`
+  has none of its own, so every kind's are read).
+* A finding on a file that is not text: `line` null, `quote` and `absence` set to null, kept when its evidence is
+  not empty; two such findings on one file and item are duplicates. The schemas allow `line` null.
+* After a pass, `changed_lines` is a map, file to its changed lines (`[]` for a changed non-text file, where every
+  finding counts as on a changed line).
+* The start of a cycle's warnings (`raised to <level> by level_rules`, `fixer author: …`) are kept in the cycle and
+  shown in every output of it; the hub notice "passed with a warning" stays for v0.1's pass warnings only.
+* A rewritten cycle's successor keeps its level, `level_by`, `--check` lines, `--why` and `--fixer`, and does not
+  wait for `confirm_level` again.
+* The output gains `level` and `level_by`; the report says the level, who set it and the files.
+* `userConfig` gains `default_level` and `confirm_level` now (phase 4 lists them), because v0.1's test "every simple
+  setting is a field" holds for every setting; `levels` and `level_rules` stay in files (spec 6).
+* The v0.1 tests' scenario sets the requirements kind's levels to v0.1's small-file pair (intent, ears); the new test
+  `test_review_of_a_requirements_file_still_works_with_levels` runs the shipped kind at medium (intent, ears, whole-list).
+
+**Could not do:** nothing in this phase.

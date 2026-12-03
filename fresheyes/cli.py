@@ -31,8 +31,15 @@ def _parser():
     parser = _Parser(prog='fresheyes', add_help=False)
     commands = parser.add_subparsers(dest='command', required=True)
     review = commands.add_parser('review', add_help=False)
-    review.add_argument('target')
+    review.add_argument('target', nargs='?')
     review.add_argument('--request')
+    review.add_argument('--work', action='append')
+    review.add_argument('--ask')
+    review.add_argument('--level')
+    review.add_argument('--why')
+    review.add_argument('--check', action='append', dest='checks')
+    review.add_argument('--fixer')
+    review.add_argument('--name')
     decide = commands.add_parser('decide', add_help=False)
     decide.add_argument('target')
     decide.add_argument('finding')
@@ -54,8 +61,13 @@ def _print(data):
 
 
 def _review(args, project_root):
-    """fresheyes review <target> [--request FILE]."""
-    return controller.review(project_root, args.target, args.request)
+    """fresheyes review <id> [--request FILE], or review --work PATH...
+    [--ask TEXT | --request FILE] [--level L] [--why TEXT] [--check LINE...]
+    [--fixer author] [--name NAME]."""
+    options = {key: getattr(args, key) for key in
+               ('work', 'ask', 'level', 'why', 'checks', 'fixer', 'name')}
+    return controller.review(project_root, args.target, args.request,
+                             options=options)
 
 
 def _decide(args, project_root):

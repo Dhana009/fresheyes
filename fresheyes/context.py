@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 
+from fresheyes import files
 from fresheyes import run as run_lib
 from fresheyes import settings as settings_lib
 from fresheyes import state
@@ -41,8 +42,8 @@ class Context:
     """What one review call works with.
 
     Attributes:
-        store: The target's Store.
-        work: The target's text as the call found it.
+        store: The review's Store.
+        work: The work's files as the call found them (files.Work).
         from_hook: Whether the automatic review hook started the call.
         budget: A function of deadline_s returning whether one more wave (or
             retry) of processes fits the hook's time limit, or None.
@@ -51,7 +52,7 @@ class Context:
 
     def __init__(self, store, work, from_hook=False, budget=None):
         self.store = store
-        self.work = work
+        self.work = work if work is not None else empty(store)
         self.from_hook = from_hook
         self.budget = budget
         self.request = (None, None)
@@ -78,9 +79,15 @@ class Context:
         return self.budget is None or self.budget(settings['deadline_s'])
 
     def reread(self):
-        """Reads the target again; returns its text ('' if unreadable)."""
-        self.work = self.store.read_work() or ''
+        """Reads the work again; returns it (empty files if unreadable)."""
+        self.work = self.store.read_work() or empty(self.store)
         return self.work
+
+
+def empty(store):
+    """Returns the work with every file empty (it could not be read)."""
+    return files.Work(store.paths(), {path: '' for path in store.paths()},
+                      {})
 
 
 def run_jobs(context, jobs, settings, keep=None, cycle=None, phase=None):

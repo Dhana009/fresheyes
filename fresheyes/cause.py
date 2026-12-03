@@ -11,6 +11,7 @@ cycle goes on. Either way the finding stays open with its count back at 0.
 """
 
 import difflib
+import os
 
 from fresheyes import cards
 from fresheyes import context as context_lib
@@ -21,16 +22,26 @@ from fresheyes import store as store_lib
 
 
 def _tries(store, cycle, finding, folder):
-    """Copies each try's copy and its diff into a run folder.
+    """Copies each try's copy of the finding's file, and its diff when the
+    file is text, into a run folder.
 
     Returns:
-        [{"round", "copy", "diff"}] with run-folder paths.
+        [{"round", "copy", "diff"}] with run-folder paths ("diff" None for a
+        file that is not text).
     """
+    path = (finding.get('location') or {}).get('file') or store.paths()[0]
     tries = []
     for number in finding.get('tried_rounds', []):
-        text = store.read_copy(cycle['cycle'], number) or ''
-        before = store.read_copy(cycle['cycle'], number - 1) or ''
-        copy = f'tries/round-{number}/{store.target}'
+        now = store.read_copy(cycle['cycle'], number)
+        then = store.read_copy(cycle['cycle'], number - 1)
+        copy = f'tries/round-{number}/{path}'
+        if now is not None and path in now.binary:
+            state.write_bytes(os.path.join(folder, *copy.split('/')),
+                              now.binary[path])
+            tries.append({'round': number, 'copy': copy, 'diff': None})
+            continue
+        text = now.text(path) if now is not None else ''
+        before = then.text(path) if then is not None else ''
         diff = f'tries/round-{number}.diff'
         run_lib.copy_text(folder, copy, text)
         run_lib.copy_text(folder, diff, ''.join(difflib.unified_diff(
@@ -48,8 +59,10 @@ def run(context, cycle, findings):
     if not due:
         return
     store = context.store
-    assumptions = request_lib.section(
-        context.work, cycle['kind_def'].get('assumptions_from')) or \
+    heading = cycle['kind_def'].get('assumptions_from')
+    assumptions = next((found for found in (
+        request_lib.section(context.work.texts[path], heading)
+        for path in context.work.text_paths()) if found), None) or \
         'none stated'
     texts, pages = cards.step_prompt('cause_finder')
     jobs = []

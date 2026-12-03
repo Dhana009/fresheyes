@@ -115,6 +115,21 @@ def write_text(path, text):
         raise
 
 
+def write_bytes(path, data):
+    """Writes a whole binary file through a temporary file."""
+    folder = os.path.dirname(path) or '.'
+    os.makedirs(folder, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=folder, suffix='.tmp')
+    try:
+        with os.fdopen(handle, 'wb') as out:
+            out.write(data)
+        os.replace(temporary, path)
+    except BaseException:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+        raise
+
+
 def write_json(path, data):
     """Writes JSON to a file whole (write_text)."""
     write_text(path, json.dumps(data, indent=2, ensure_ascii=False) + '\n')

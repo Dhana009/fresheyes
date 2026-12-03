@@ -62,11 +62,11 @@ class Job:
         prompt_file: The system prompt file's absolute path.
         run_folder: The working folder (make_run_folder()).
         perspective: The discovery perspective, for per-perspective settings.
-        edit_path: The run-folder-relative path the fixer may edit, or None.
+        edit_paths: The run-folder-relative paths the fixer may edit.
         label: A name for the report (which process this was).
-        edit_text: The text the fixer's copy starts from; written again
-            before every try, so a retry never starts from a failed try's
-            half-edited copy. None: left as it is.
+        edit_texts: {edit path: the text the fixer's copy starts from};
+            written again before every try, so a retry never starts from a
+            failed try's half-edited copy. None: left as they are.
         env: Variables added to the process's environment (the
             self-check's plugin marker), or None.
     """
@@ -76,9 +76,9 @@ class Job:
     prompt_file: str
     run_folder: str
     perspective: Optional[str] = None
-    edit_path: Optional[str] = None
+    edit_paths: tuple = ()
     label: str = ''
-    edit_text: Optional[str] = None
+    edit_texts: Optional[dict] = None
     env: Optional[dict] = None
 
 
@@ -182,6 +182,18 @@ def copy_text(run_folder, relative, text):
     return path
 
 
+def copy_work(run_folder, work, prefix=''):
+    """Copies every file of a work (files.Work) into a run folder under its
+    project-relative path, after an optional prefix ('previous/')."""
+    for path in work.paths:
+        if path in work.texts:
+            copy_text(run_folder, prefix + path, work.texts[path])
+        else:
+            relative = state.target_path(prefix + path)
+            state.write_bytes(os.path.join(run_folder, *relative.split('/')),
+                              work.binary[path])
+
+
 def beside_paths(run_folder):
     """Returns every path beside the run folder's own path, from / down.
 
@@ -221,7 +233,7 @@ def _read_rules(path):
     return [f'Read(/{path})', f'Read(/{path}/**)']
 
 
-def scope_rules(project_root, edit_path=None, run_folder=None):
+def scope_rules(project_root, edit_paths=(), run_folder=None):
     """Returns scope.json's contents for one process.
 
     Read tools ask no permission, inside the working folder or out of it, so
@@ -233,7 +245,7 @@ def scope_rules(project_root, edit_path=None, run_folder=None):
 
     Args:
         project_root: The project's root folder.
-        edit_path: The fixer's copy, an absolute path, or None.
+        edit_paths: The fixer's copies, absolute paths.
         run_folder: The process's run folder, or None.
     """
     folders = []
@@ -253,15 +265,16 @@ def scope_rules(project_root, edit_path=None, run_folder=None):
         raise ValueError(f'{len(deny)} paths beside the run folder '
                          f'{run_folder}; at most {constants.MAX_DENY_RULES}')
     rules = {'deny': deny}
-    if edit_path:
-        rules['allow'] = [f'Edit(/{os.path.realpath(edit_path)})']
+    if edit_paths:
+        rules['allow'] = [f'Edit(/{os.path.realpath(path)})'
+                          for path in edit_paths]
     return {'permissions': rules}
 
 
-def write_scope(run_folder, project_root, edit_path=None):
+def write_scope(run_folder, project_root, edit_paths=()):
     """Writes <run folder>/scope.json and returns its path."""
     path = os.path.join(run_folder, _SCOPE_NAME)
-    state.write_json(path, scope_rules(project_root, edit_path, run_folder))
+    state.write_json(path, scope_rules(project_root, edit_paths, run_folder))
     return path
 
 
@@ -274,10 +287,10 @@ def command(job, settings, project_root):
     conf = settings_lib.step(settings, job.step, job.perspective)
     effort = conf.get('effort', 'medium')
     check_effort(effort)
-    edit_abs = (os.path.join(job.run_folder, *job.edit_path.split('/'))
-                if job.edit_path else None)
+    edit_abs = [os.path.join(job.run_folder, *path.split('/'))
+                for path in job.edit_paths]
     scope = write_scope(job.run_folder, project_root, edit_abs)
-    tools = constants.FIXER_TOOLS if job.edit_path else constants.READ_TOOLS
+    tools = constants.FIXER_TOOLS if job.edit_paths else constants.READ_TOOLS
     words = base_command(settings['model_command']) + [
         '--safe-mode',
         '--no-session-persistence',
@@ -425,8 +438,8 @@ def run_with_retries(job, settings, project_root, fits=None):
         if attempt > 1 and fits is not None and not fits():
             outcome.error = f'{outcome.error}; no time left for a retry'
             break
-        if job.edit_path and job.edit_text is not None:
-            copy_text(job.run_folder, job.edit_path, job.edit_text)
+        for path, text in (job.edit_texts or {}).items():
+            copy_text(job.run_folder, path, text)
         outcome = run_one(job, settings, project_root)
         used += outcome.tokens
         outcome.tries = attempt

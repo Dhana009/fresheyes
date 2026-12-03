@@ -1,12 +1,13 @@
 """The fresh fixer and code's write-back (spec.md; design.md step 2).
 
-The fixer is a fresh process that may edit only its copy of the target,
-within its size budget (stop.max_lines). After it ends, code checks that no
-other file in its run folder changed, that the copy is within max_lines, and
-that the target still equals the copy the fixer started from; then code, and
-only code, writes the copy back. Otherwise the copy is discarded and the round
-is incomplete. The write-back is marked in the cycle first, so a hook killed
-half-way leaves the target and the record agreeing (finish_write_back).
+The fixer is a fresh process that may edit only its copies of the work's text
+files, each within its size budget (stop.max_lines, a map). After it ends,
+code checks that no other file in its run folder changed, that each copy is
+within its budget, and that each work file still equals the copy the fixer
+started from; then code, and only code, writes the copies back. Otherwise the
+copies are discarded and the round is incomplete. The write-back is marked in
+the cycle first, file by file, so a hook killed half-way leaves the work and
+the record agreeing (finish_write_back).
 """
 
 import hashlib
@@ -46,27 +47,30 @@ def proposals_for(store, cycle, ids):
 
 
 def run(context, cycle, findings):
-    """Runs the fixer on the findings marked fix and writes its copy back.
+    """Runs the fixer on the findings marked fix and writes its copies back.
 
     Returns:
-        True when the copy was written back; False when the round is
+        True when the copies were written back; False when the round is
         incomplete (already recorded).
     """
     store = context.store
     settings = cycle['settings']
     marked = [f for f in findings if f['status'] == 'marked_fix']
     started_from = context.work
-    max_lines = cards.fixer_budget(len(started_from.splitlines()), settings,
-                                   cycle.get('more_room', 0))
+    paths = started_from.text_paths()
+    max_lines = cards.fixer_budgets(started_from, settings,
+                                    cycle.get('more_room', 0))
     texts, pages = cards.step_prompt('fixer')
     folder = run_lib.make_run_folder()
-    run_lib.copy_text(folder, store.target, started_from)
+    for path in paths:
+        run_lib.copy_text(folder, path, started_from.texts[path])
     knowledge = cards.copy_knowledge(folder, pages)
-    before = _snapshot(folder, {store.target, 'scope.json'})
+    skip = set(paths) | {'scope.json'}
+    before = _snapshot(folder, skip)
     job = run_lib.Job(
-        step='fixer', edit_path=store.target, label='fixer',
-        edit_text=started_from,
-        card=cards.fixer(store.target, marked, cycle, settings, knowledge,
+        step='fixer', edit_paths=tuple(paths), label='fixer',
+        edit_texts={path: started_from.texts[path] for path in paths},
+        card=cards.fixer(paths, marked, cycle, settings, knowledge,
                          max_lines, proposals_for(store, cycle,
                                                   {f['id'] for f in marked})),
         schema=context_lib.schema('fixer'),
@@ -74,9 +78,9 @@ def run(context, cycle, findings):
     kept = {}
 
     def keep(outcomes):
-        kept['copy'] = state.read_text(os.path.join(
-            folder, *store.target.split('/')))
-        kept['others'] = _snapshot(folder, {store.target, 'scope.json'})
+        kept['copies'] = {path: state.read_text(os.path.join(
+            folder, *path.split('/'))) for path in paths}
+        kept['others'] = _snapshot(folder, skip)
         del outcomes  # read from the folder only
 
     outcomes = context_lib.run_jobs(context, [job], settings, keep, cycle,
@@ -90,61 +94,63 @@ def run(context, cycle, findings):
         context_lib.incomplete(context, cycle, states.FIXING,
                                [f'fixer: {outcome.error}'], outcome.tokens)
         return False
-    copy = kept.get('copy')
-    if kept.get('others') != before:
-        changed = sorted(set(kept.get('others', {})) ^ set(before) |
-                         {name for name in before
-                          if kept.get('others', {}).get(name) !=
-                          before[name]})
-        context_lib.incomplete(
-            context, cycle, states.FIXING,
-            ['the fixer changed files other than its copy '
-             f'({", ".join(changed)}); its copy is discarded'],
-            outcome.tokens)
-        return False
-    if copy is None:
-        context_lib.incomplete(context, cycle, states.FIXING,
-                               ['the fixer left no copy'], outcome.tokens)
-        return False
-    lines = len(copy.splitlines())
-    if lines > max_lines:
-        context_lib.incomplete(
-            context, cycle, states.FIXING,
-            [f'the fixer\'s copy has {lines} lines, over its budget of '
-             f'{max_lines}; its copy is discarded'], outcome.tokens,
-            fixer_budget=True)
-        return False
-    if (store.read_work() or '') != started_from:
-        context_lib.incomplete(
-            context, cycle, states.FIXING,
-            ['the target changed while the fixer ran; the fixer\'s copy is '
-             'discarded and the target kept'], outcome.tokens)
+    problem, budget = _check_copies(kept, before, max_lines)
+    if problem is None and (store.read_work() or started_from).hash() != \
+            started_from.hash():
+        problem = ('the target changed while the fixer ran; the fixer\'s '
+                   'copy is discarded and the target kept')
+    if problem is not None:
+        context_lib.incomplete(context, cycle, states.FIXING, [problem],
+                               outcome.tokens, fixer_budget=budget)
         return False
     for result in outcome.answer['results']:
         context.changes.append(f'{result["finding"]}: {result["done"]}: '
                                f'{result["what"]}')
     cycle['fixer_tokens'] = outcome.tokens
-    write_back(context, cycle, started_from, copy)
+    write_back(context, cycle, started_from,
+               started_from.with_texts(kept['copies']))
     return True
 
 
+def _check_copies(kept, before, max_lines):
+    """Returns (why the fixer's copies are discarded or None, whether that is
+    its size budget)."""
+    others = kept.get('others', {})
+    if others != before:
+        changed = sorted(set(others) ^ set(before) |
+                         {name for name in before
+                          if others.get(name) != before[name]})
+        return ('the fixer changed files other than its copy '
+                f'({", ".join(changed)}); its copy is discarded'), False
+    missing = [path for path, text in kept['copies'].items() if text is None]
+    if missing:
+        return f'the fixer left no copy of {", ".join(missing)}', False
+    for path, text in kept['copies'].items():
+        lines = len(text.splitlines())
+        if lines > max_lines[path]:
+            return (f'the fixer\'s copy of {path} has {lines} lines, over its '
+                    f'budget of {max_lines[path]}; its copies are '
+                    'discarded'), True
+    return None, False
+
+
 def write_back(context, cycle, started_from, copy):
-    """Writes the fixer's copy to the target, marked first in the cycle."""
+    """Writes the fixer's copies to the work, marked first in the cycle."""
     store = context.store
-    store.write_file(cycle['cycle'], 'fixer-copy.md', copy)
-    cycle['write_back'] = {'from': context_lib.text_hash(started_from),
-                           'to': context_lib.text_hash(copy)}
+    store.save_fixer_copy(cycle['cycle'], copy)
+    cycle['write_back'] = {'from': started_from.hashes(),
+                           'to': copy.hashes()}
     store.write_cycle(cycle)
-    state.write_text(store.work_path(), copy)
+    store.write_work(copy)
     finish_write_back(context, cycle)
 
 
 def finish_write_back(context, cycle):
-    """Completes a marked write-back: the target is the fixer's copy, the
-    cycle has left it there, and the checks come next.
+    """Completes a marked write-back: each work file is the fixer's copy,
+    the cycle has left it there, and the checks come next.
 
-    A write-back marked but not done (the hook was killed before it wrote)
-    is done now; one the author has since changed is left to the rewrite
+    A file marked but not written (the hook was killed before it wrote) is
+    written now; one the author has since changed is left to the rewrite
     check.
 
     Returns:
@@ -154,16 +160,20 @@ def finish_write_back(context, cycle):
     if not mark:
         return False
     store = context.store
-    now = context_lib.text_hash(store.read_work() or '')
-    if now == mark['from']:
-        copy = store.read_file(cycle['cycle'], 'fixer-copy.md')
-        if copy is not None:
-            state.write_text(store.work_path(), copy)
-            now = context_lib.text_hash(copy)
-    if now == mark['to']:
-        cycle['left_hash'] = mark['to']
+    now = store.read_work()
+    copy = store.read_fixer_copy(cycle['cycle'])
+    if now is not None and copy is not None:
+        due = [path for path in now.paths
+               if now.file_hash(path) == mark['from'].get(path) and
+               mark['from'].get(path) != mark['to'].get(path)]
+        if due:
+            store.write_work(copy, only=due)
+            now = store.read_work()
+    done = now is not None and now.hashes() == mark['to']
+    if done:
+        cycle['left_hash'] = now.hash()
         cycle['resume'] = states.CHECKING
     cycle['write_back'] = None
     store.write_cycle(cycle)
     context.reread()
-    return now == mark['to']
+    return done

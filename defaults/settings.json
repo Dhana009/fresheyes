@@ -38,13 +38,28 @@
   "auto_review": true,
   "fixer": "fresh",
   "fixer_growth": 0.1,
-  "runs_per_perspective": "by_size",
   "repeat_limit": 2,
-  "round_cap": 3,
   "cycle_cap": 2,
   "incomplete_limit": 2,
   "rewrite_share": 0.5,
   "person_timeout_days": 7,
+  "levels": {
+    "light": {
+      "round_cap": 2,
+      "effort_shift": -1
+    },
+    "medium": {
+      "round_cap": 3,
+      "effort_shift": 0
+    },
+    "strong": {
+      "round_cap": 3,
+      "effort_shift": 1
+    }
+  },
+  "default_level": "medium",
+  "level_rules": [],
+  "confirm_level": "agent",
   "secret_patterns": [
     "(?i)(api_?key|secret|token|password)\\s*[:=]\\s*\\S+",
     "sk-[A-Za-z0-9_-]{20,}",

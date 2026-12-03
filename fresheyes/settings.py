@@ -13,9 +13,10 @@ come first and every value that may change lives there
 Each layer folder may hold settings.json, kinds/<kind>.json and
 perspectives/<name>.md. The defaults, the hub and the user may set anything
 they hold: objects merge key by key and lists replace. Registered plugins and
-the project only add (G5): they may raise max_runs, add to secret_patterns,
-and through kinds.<kind> add to deny_paths, raise pass_blocking to Major and
-add perspectives or runs to size rows (kinds.py checks those); anything else
+the project only add (G5): they may raise max_runs, add to secret_patterns
+and level_rules, raise default_level, and through kinds.<kind> add to
+deny_paths, raise pass_blocking to Major, add perspectives or runs to levels
+and raise default_level (kinds.py checks those); anything else
 they set is ignored and listed in settings['_layers']['ignored'] for the
 report. model_command is trusted: only the defaults and the user may set it.
 """
@@ -31,6 +32,7 @@ _DEFAULTS = os.path.join('defaults', constants.SETTINGS_NAME)
 FULL = 'full'
 ADD = 'add'
 LAYERS = '_layers'
+_LEVELS = ('light', 'medium', 'strong')
 
 
 def plugin_root():
@@ -103,6 +105,12 @@ def _add_only(merged, layer, source, ignored):
         elif key == 'secret_patterns' and isinstance(value, list):
             merged['secret_patterns'] = merged['secret_patterns'] + [
                 one for one in value if one not in merged['secret_patterns']]
+        elif key == 'level_rules' and isinstance(value, list):
+            merged['level_rules'] = merged['level_rules'] + [
+                one for one in value if one not in merged['level_rules']]
+        elif (key == 'default_level' and value in _LEVELS and
+              _LEVELS.index(value) >= _LEVELS.index(merged['default_level'])):
+            merged['default_level'] = value
         elif key == 'kinds' and isinstance(value, dict):
             continue
         else:
