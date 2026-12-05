@@ -80,6 +80,7 @@ class Job:
     label: str = ''
     edit_texts: Optional[dict] = None
     env: Optional[dict] = None
+    max_budget_usd: Optional[float] = None
 
 
 @dataclasses.dataclass
@@ -306,6 +307,8 @@ def command(job, settings, project_root):
     if conf.get('model'):
         words += ['--model', conf['model']]
     words += ['--effort', effort, '--settings', scope]
+    if job.max_budget_usd is not None:
+        words += ['--max-budget-usd', f'{job.max_budget_usd:.4f}']
     return words
 
 

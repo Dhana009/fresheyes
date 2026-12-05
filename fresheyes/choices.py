@@ -12,7 +12,8 @@ from fresheyes import constants
 # The roles the agent names, and the step each one is.
 ROLES = {'reviewers': 'discovery', 'fixer': 'fixer',
          'fix_checker': 'fix_checker', 'break_checker': 'break_checker',
-         'cause_finder': 'cause_finder'}
+         'cause_finder': 'cause_finder', 'synthesizer': 'synthesizer',
+         'cause_checker': 'cause_checker'}
 MODELS = ('haiku', 'sonnet', 'opus')
 EFFORTS = ('low', 'medium', 'high')
 

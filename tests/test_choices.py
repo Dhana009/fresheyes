@@ -76,7 +76,9 @@ class DefaultsTest(unittest.TestCase):
             {'discovery': ('opus', 'medium'), 'fixer': ('sonnet', 'medium'),
              'fix_checker': ('opus', 'medium'),
              'break_checker': ('opus', 'medium'),
-             'cause_finder': ('opus', 'medium')})
+             'cause_finder': ('opus', 'medium'),
+             'synthesizer': ('opus', 'medium'),
+             'cause_checker': ('sonnet', 'medium')})
         defaults = settings_lib.defaults()
         self.assertEqual((defaults['max_model'], defaults['max_effort']),
                          ('opus', 'high'))

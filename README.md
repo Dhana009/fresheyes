@@ -4,7 +4,8 @@ fresheyes is a Claude Code plugin that reviews work with fresh reviewers: sessio
 It sets the pass bar first, finds the problems once with several reviewers, then checks only whether each fix worked and whether it broke anything.
 It stops at three rounds and hands what is left to the person, and every rule it follows rests on a knowledge page shipped in `knowledge/`.
 
-**Status:** v0.4.1. 223 tests (221 run by default, 2 live tests with the real `claude`). New in v0.4.1: automatic
+**Status:** v0.4.2 (what's new is just below). 243 tests (241 run by default, 2 live tests with the real `claude`).
+New in v0.4.1: automatic
 review asks you first; the hub shows four switches (automatic review, who confirms the level, the most capable model
 and the highest effort); the agent chooses the model and effort per review within them, with reviewers on opus by
 default; and `add-kind` adds a kind of review after the agent asks you what to check (Settings, below). New in
@@ -37,6 +38,27 @@ or missing), `harm` (data, security, money and safety, what cannot be undone), a
 perspectives, reviewed by path with `review <file>`: requirements lists (`**/requirements*.md`) are the shipped
 example, and a project or plugin can add its own.
 
+## What's new in 0.4.2
+
+* **Fixing by cause.** After the reviewers report, one more fresh agent groups the findings by their cause: often
+  several findings come from one wrong idea. The fixer then fixes one cause at a time, the most serious first, and
+  updates every file of the work that mentions what it changes.
+* **One checker per cause.** After each cause's fix, one checker asks for that cause only: is each of its findings
+  fixed, and did this change break anything? It reads only the changed parts and the lines the findings quote, not
+  the whole files, so it is cheap.
+* **A fix is kept when its findings are fixed.** If the fix also broke something small, that break joins the same
+  cause and is fixed in the same round. Only a fix that leaves its findings unfixed, or breaks something serious, is
+  thrown away.
+* **Recheck after hand fixes.** If you fix the findings yourself (`--fixer author`), run
+  `fresheyes recheck <id> --fixed <finding id>`: only those findings are checked, and your edit is checked for
+  breaks. It no longer counts as a rewrite that starts the whole review again. Edits far from every finding you named
+  are listed as new work, not reviewed.
+* **A money limit per review**, by level: light USD 1, medium USD 5, strong USD 12 (setting `money_limit_usd`).
+  It counts the whole review. When the limit is reached, the review stops before its next step and waits for you,
+  keeping everything it did; raise the limit and run `review` again to go on from there.
+
+All of this is on by default (setting `pilot_causes`); set it to `false` for the 0.4.1 way.
+
 ## How it works
 
 1. **The pass bar first.** Blocker and Major block, Nits never do; the bar and the level are fixed for the cycle.
@@ -48,6 +70,14 @@ example, and a project or plugin can add its own.
 4. **Only two questions after that.** "Is it fixed?" per finding, and "did the fix break anything?" on the changed lines.
    Anything else found late is one line in the report and never blocks.
 5. **A fix that fails twice goes to a fresh cause finder**, whose answer goes to the next fixer and to you.
+   With `pilot_causes` (the v0.5 pilot, on by default), a synthesizer first groups the findings by cause; the fixer then
+   fixes one cause at a time, Blockers first, in every file of the work. One checker per cause then says whether each
+   finding is fixed and names any break with the changed lines behind it. A fix is kept when its findings are fixed, no
+   break it caused is a Blocker, and your `test_command` (if set) passes in a throwaway copy; its other breaks join
+   the cause and are fixed at once, one more try.
+   With `--fixer author`, fix by hand and run `fresheyes recheck <id> --fixed <finding id> [--fixed ...]`: only the
+   named findings are checked, plus one break check on your edit; it is never treated as a rewrite, and edits far
+   from every named finding are listed as new work, not reviewed.
 6. **The level's rounds, then you decide.** Two cycles in a row without a pass also come to you.
 
 ## The levels
@@ -141,7 +171,7 @@ capped by the two limits. A value you set on the hub before v0.4.1 for a setting
 
 | Key | What it does | Default |
 |---|---|---|
-| `steps.<step>.model`, `.effort` | model and effort per step: `discovery` (the reviewers; also per perspective under `perspectives`), `fixer`, `fix_checker`, `break_checker`, `cause_finder` | opus, medium; the fixer sonnet, medium |
+| `steps.<step>.model`, `.effort` | model and effort per step: `discovery` (the reviewers; also per perspective under `perspectives`), `fixer`, `fix_checker`, `break_checker`, `cause_finder`, `synthesizer` (groups findings by cause, with `pilot_causes`), `cause_checker` (checks one cause's fix, with `pilot_causes`) | opus, medium; the fixer and `cause_checker` sonnet, medium |
 | `levels.<level>` | each level's `round_cap` (rounds per cycle) and `effort_shift` (light one step lower, strong one higher, never above high) | light 2 and -1, medium 3 and 0, strong 3 and +1 |
 | `default_level` | the level when the agent gives none and the kind sets none | `medium` |
 | `level_rules` | minimum levels by paths or words ("anything under `auth/` is strong") | none |
@@ -158,6 +188,11 @@ capped by the two limits. A value you set on the hub before v0.4.1 for a setting
 | `incomplete_limit` | incomplete runs of one round before you are asked | 2 |
 | `rewrite_share` | share of lines changed that makes a rewrite | 0.5 |
 | `person_timeout_days` | days a review waits for you before it closes | 7 |
+| `pilot_causes` | the v0.5 pilot: a synthesizer groups round 1's findings by cause, the fresh fixer fixes one cause at a time with checks after each, and `fresheyes recheck` checks hand fixes; `false` runs v0.4.1's way | `true` |
+| `test_command` | with `pilot_causes`, a command run after each cause's fix in a throwaway copy of the project; a non-zero exit is a break. Set it in your own `~/.claude/fresheyes/settings.json` (a project layer may not set it) | none |
+| `money_limit_usd` | with `pilot_causes`, the most one review may spend, by level; at the limit it stops before the next step and waits for you (`money_limit`), keeping all it did; raise the limit and run review again to go on | light 1, medium 5, strong 12 |
+| `test_timeout_s` | seconds before the test command counts as "could not test" | 600 |
+| `test_paths` | the test command's own files (globs, plus any project file named in the command); a fix that edits one is refused | `tests/**`, `test/**`, `**/test_*`, `**/*_test.*`, `**/*.test.*`, `**/conftest.py` |
 | `request_before` | your messages kept from before the work was first touched | 12 |
 | `request_messages` | most of your messages read, when the work was touched in the chat | 30 |
 | `request_messages_no_anchor` | your messages read when it was not | 12 |

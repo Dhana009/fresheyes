@@ -51,6 +51,9 @@ def _parser():
     decide.add_argument('finding')
     decide.add_argument('mark', choices=('fix', 'contest'))
     decide.add_argument('--evidence')
+    rechecking = commands.add_parser('recheck', add_help=False)
+    rechecking.add_argument('target')
+    rechecking.add_argument('--fixed', action='append', required=True)
     status = commands.add_parser('status', add_help=False)
     status.add_argument('target', nargs='?')
     status.add_argument('--stats', action='store_true')
@@ -100,6 +103,11 @@ def _decide(args, project_root):
     """fresheyes decide <target> <finding> fix|contest [--evidence TEXT]."""
     return controller.decide(project_root, args.target, args.finding,
                              args.mark, args.evidence)
+
+
+def _recheck(args, project_root):
+    """fresheyes recheck <target> --fixed <finding id> [--fixed ...]."""
+    return controller.recheck(project_root, args.target, args.fixed)
 
 
 def _status(args, project_root):
@@ -156,7 +164,8 @@ def _report(args, project_root):
     return {'report': weekly.write(settings, args.days)}, constants.EXIT_DONE
 
 
-_COMMANDS = {'review': _review, 'decide': _decide, 'status': _status,
+_COMMANDS = {'review': _review, 'decide': _decide, 'recheck': _recheck,
+             'status': _status,
              'check': _check, 'register': _register, 'report': _report,
              'learned': _learned, 'add-kind': _add_kind}
 

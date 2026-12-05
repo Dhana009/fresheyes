@@ -6,6 +6,7 @@ frozen list.
 """
 
 from fresheyes import cards
+from fresheyes import causes as causes_lib
 from fresheyes import context as context_lib
 from fresheyes import kinds
 from fresheyes import merge
@@ -91,6 +92,8 @@ def run(context, cycle):
     store.write_list(cycle['cycle'], merged['list'])
     cycle['incomplete_tries'] = 0
     blocking = [f for f in merged['list'] if f['status'] == 'open']
+    if blocking and causes_lib.enabled(settings):
+        causes_lib.group(context, cycle, merged['list'])
     if blocking:
         cycle['state'] = states.FIXING
     else:

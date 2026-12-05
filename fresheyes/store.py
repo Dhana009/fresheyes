@@ -27,6 +27,9 @@ WORK = 'work.json'
 INDEX = 'index.json'
 INDEX_LOCK = 'index.lock'
 FIXER_COPY = 'fixer-copy'
+CAUSES = 'causes.json'
+ATTEMPTS = 'attempts'
+PENDING_FIX = 'pending-fix'
 ENDED = ('passed', 'closed_unresolved', 'rewritten')
 
 
@@ -70,7 +73,8 @@ def _change_index(project_root, ident, paths, is_open):
 
 def new_spent():
     """Returns nothing spent: processes, their cost, replies with none."""
-    return {'processes': 0, 'cost_usd': 0.0, 'cost_missing': 0}
+    return {'processes': 0, 'cost_usd': 0.0, 'cost_missing': 0,
+            'by_step': {}}
 
 
 class Store:
@@ -82,12 +86,17 @@ class Store:
         self.dir = state.target_dir(project_root, self.target)
         self.spent = new_spent()
 
-    def spend(self, outcomes):
-        """Adds what processes spent, until the next round record."""
-        for outcome in outcomes:
+    def spend(self, outcomes, jobs=None):
+        """Adds what processes spent, until the next round record, also by
+        step when the jobs are given."""
+        for index, outcome in enumerate(outcomes):
             self.spent['processes'] += outcome.tries
             self.spent['cost_usd'] += outcome.cost
             self.spent['cost_missing'] += outcome.cost_missing
+            if jobs is not None and index < len(jobs):
+                steps = self.spent['by_step']
+                step = jobs[index].step
+                steps[step] = steps.get(step, 0.0) + outcome.cost
 
     def take_spent(self):
         """Returns what processes spent since the last round record, and
@@ -215,6 +224,41 @@ class Store:
     def read_file(self, number, name):
         """Returns a text file of a cycle's folder, or None."""
         return state.read_text(os.path.join(self.cycle_dir(number), name))
+
+    def read_causes(self, number):
+        """Returns cycle-<n>/causes.json (the v0.5 pilot), or None."""
+        return state.read_json(os.path.join(self.cycle_dir(number),
+                                            CAUSES), {}) or None
+
+    def write_causes(self, number, record):
+        """Writes cycle-<n>/causes.json, beside the frozen list."""
+        state.write_json(os.path.join(self.cycle_dir(number), CAUSES),
+                         record)
+
+    def save_attempt(self, number, cause_id, attempt, work, diff):
+        """Keeps a cause's fix that was not kept, and its diff, for the
+        cause finder."""
+        folder = os.path.join(self.cycle_dir(number), ATTEMPTS,
+                              f'{cause_id}-{attempt}')
+        files.write(folder, work)
+        state.write_text(folder + '.diff', diff)
+
+    def read_attempt(self, number, cause_id, attempt):
+        """Returns (the attempt's copy or None, its diff or None)."""
+        folder = os.path.join(self.cycle_dir(number), ATTEMPTS,
+                              f'{cause_id}-{attempt}')
+        return (files.read(folder, self.paths()),
+                state.read_text(folder + '.diff'))
+
+    def save_pending_fix(self, number, work):
+        """Keeps a fixer's checked copy whose check has not run yet (a stop
+        at the money limit), so the fixer is not run again."""
+        files.write(os.path.join(self.cycle_dir(number), PENDING_FIX), work)
+
+    def read_pending_fix(self, number):
+        """Returns the pending fixer copy (files.Work), or None."""
+        return files.read(os.path.join(self.cycle_dir(number), PENDING_FIX),
+                          self.paths())
 
     def report_path(self, number):
         """Returns cycle-<n>/report.md."""

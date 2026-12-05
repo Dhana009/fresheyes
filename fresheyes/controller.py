@@ -17,6 +17,7 @@ import difflib
 import os
 
 from fresheyes import cause
+from fresheyes import causes as causes_lib
 from fresheyes import checking
 from fresheyes import choices as choices_lib
 from fresheyes import constants
@@ -27,8 +28,10 @@ from fresheyes import kinds
 from fresheyes import learn
 from fresheyes import levels
 from fresheyes import log
+from fresheyes import money as money_lib
 from fresheyes import notices
 from fresheyes import queue
+from fresheyes import recheck as recheck_lib
 from fresheyes import report
 from fresheyes import request as request_lib
 from fresheyes import review_id
@@ -469,7 +472,11 @@ def output(context, cycle):
              'changes': context.changes, 'dropped': context.dropped,
              'ignored': cycle.get('ignored', []),
              'waiting_for': data['waiting_for'],
-             'learn': data['learn']['next'] if data['learn'] else None}
+             'learn': data['learn']['next'] if data['learn'] else None,
+             'causes': store.read_causes(cycle['cycle']),
+             'new_work': cycle.get('new_work') or [],
+             'file_changed': cycle.get('file_changed') or [],
+             'money': money_lib.summary(store, cycle)}
     text = report.build(store.target, cycle, findings, extra,
                         cycle['settings'])
     state.write_text(data['report'], text)
@@ -516,6 +523,20 @@ def stats(project_root):
 
 def advance(context, cycle):
     """Runs what the cycle's state calls for; returns (output, code)."""
+    context.money_cycle = cycle
+    if cycle['state'] == WAITING and cycle['waiting_reason'] == \
+            'money_limit' and not context_lib.money_resume(context, cycle):
+        return output(context, cycle)
+    data = _advance(context, cycle)
+    latest = context.store.latest() or cycle
+    if context.money_stop:
+        context_lib.money_wait(context, latest)
+        return output(context, latest)
+    return data
+
+
+def _advance(context, cycle):
+    """advance's work, once a money stop is out of the way."""
     if cycle['state'] in (FIXING, INCOMPLETE) and cycle.get('write_back'):
         fixing.finish_write_back(context, cycle)
     if cycle['state'] in (FIXING, INCOMPLETE):
@@ -578,6 +599,13 @@ def _fixing(context, cycle):
     """
     store = context.store
     findings = store.read_list(cycle['cycle'])
+    if (causes_lib.enabled(cycle['settings']) and
+            store.read_causes(cycle['cycle']) is None and
+            any(f['status'] != 'noted' for f in findings)):
+        # The synthesizer did not run yet (a stop at the money limit).
+        causes_lib.group(context, cycle, findings)
+        if context.money_stop:
+            return cycle
     if states.all_done(findings):
         cycle['state'] = PASSED
         cycle['ended_by'] = 'person'
@@ -605,6 +633,9 @@ def _fix_then_check(context, cycle, phase):
     findings = store.read_list(cycle['cycle'])
     if phase == FIXING:
         if cycle['settings']['fixer'] == 'fresh':
+            if causes_lib.enabled(cycle['settings']):
+                causes_lib.fix_round(context, cycle, findings)
+                return cycle
             if not fixing.run(context, cycle, findings):
                 return cycle
             why = _new_work(context, cycle)
@@ -667,6 +698,68 @@ def decide(project_root, target, finding_id, mark, evidence=None, cwd=None):
         store.write_list(cycle['cycle'], findings)
         queue.add(project_root, name, 'decide')
         return output(context_lib.Context(store, store.read_work()), cycle)
+    finally:
+        state.free_lock(lock)
+
+
+def recheck(project_root, target, fixed_ids, cwd=None):
+    """Rechecks a hand-fixed review (the v0.5 pilot): only "is it fixed?"
+    for the named findings and one break check on the diff since the last
+    round's copy; never a new discovery, never a rewrite.
+
+    Returns:
+        (output, code).
+
+    Raises:
+        ReviewError: the pilot off, no cycle in fixing, a fresh fixer, no
+            finding named, a named finding that is not open, nothing
+            changed, a check that failed, or a held lock.
+    """
+    try:
+        name = review_id.resolve(project_root, target, cwd)
+    except ValueError as error:
+        raise ReviewError(str(error)) from error
+    fixed_ids = list(dict.fromkeys(fixed_ids or []))
+    if not fixed_ids:
+        raise ReviewError('recheck needs --fixed <finding id>, once per '
+                          'finding the hand fix fixes')
+    store = store_lib.Store(project_root, name)
+    lock = state.take_lock(store.dir)
+    if lock is None:
+        raise ReviewError(f'{name} is being reviewed by another process')
+    try:
+        cycle = check_timeout(store, store.latest())
+        if cycle is None or cycle['state'] != FIXING:
+            raise ReviewError(f'{name} has no cycle in fixing to recheck')
+        if not causes_lib.enabled(cycle['settings']):
+            raise ReviewError('recheck is part of the v0.5 pilot: set '
+                              'pilot_causes to true')
+        if cycle['settings']['fixer'] != 'author':
+            raise ReviewError(f'{name} has a fresh fixer: recheck is for '
+                              'hand fixes (--fixer author)')
+        findings = store.read_list(cycle['cycle'])
+        live = {f['id'] for f in findings
+                if f['status'] in ('open', 'marked_fix')}
+        wrong = [one for one in fixed_ids if one not in live]
+        if wrong:
+            raise ReviewError(f'not an open finding of {name}: '
+                              f'{", ".join(wrong)}')
+        work = store.read_work()
+        if work is None:
+            raise ReviewError(f'unreadable work: {", ".join(store.paths())}')
+        last = store.read_copy(cycle['cycle'], cycle['round'])
+        if last is not None and last.hash() == work.hash():
+            raise ReviewError(f'nothing changed since round {cycle["round"]}'
+                              '; make the hand fixes first')
+        context = context_lib.Context(store, work)
+        context.money_cycle = cycle
+        before = _where(cycle)
+        recheck_lib.run(context, cycle, findings, fixed_ids)
+        result = output(context, cycle)
+        _notify_move(store, before, result[0])
+        return result
+    except (ValueError, OSError) as error:
+        raise ReviewError(str(error)) from error
     finally:
         state.free_lock(lock)
 

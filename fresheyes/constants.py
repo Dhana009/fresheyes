@@ -50,7 +50,8 @@ EXIT_ERROR = 2
 EXIT_PERSON = 3
 
 # The steps that start a model process (spec.md, Settings: steps.<step>).
-STEPS = ('discovery', 'fixer', 'fix_checker', 'break_checker', 'cause_finder')
+STEPS = ('discovery', 'fixer', 'fix_checker', 'break_checker', 'cause_finder',
+         'synthesizer', 'cause_checker')
 
 # The automatic review hook's own time limit, in seconds (spec.md, Automatic
 # review): hooks/hooks.json gives the hook this timeout.

@@ -149,6 +149,11 @@ def _bar(cycle):
             'severities': bar['severities']}
 
 
+def shown(finding):
+    """Returns a finding as a card shows it."""
+    return _shown(finding)
+
+
 def _shown(finding, proposals=None):
     """Returns a finding as a card shows it."""
     shown = {key: finding.get(key) for key in
@@ -216,6 +221,54 @@ def break_checker(paths, cycle, settings, knowledge):
         'pass_bar': _bar(cycle),
         'knowledge': knowledge,
         'work_paths': list(paths),
+    }
+
+
+def synthesizer(paths, findings, cycle, settings, knowledge):
+    """Returns the synthesizer's card: the blocking findings, without their
+    grades (code grades each cause), and the work's copies to read."""
+    shown_findings = []
+    for finding in findings:
+        one = _shown(finding)
+        one.pop('severity', None)
+        shown_findings.append(one)
+    return {
+        'goal': f'Group the listed findings in {_named(paths)} by cause',
+        'done_means': 'every finding id in exactly one cause: ' +
+                      ', '.join(f['id'] for f in findings),
+        'touch_only': list(paths),
+        'stop': stop(settings),
+        'their_words': cycle['their_words'],
+        'knowledge': knowledge,
+        'findings': shown_findings,
+    }
+
+
+def cause_checker(paths, cause_line, findings, cycle, settings, knowledge):
+    """Returns the one checker card of a cause's fix (the v0.5 pilot): is
+    each finding fixed, and did this change break anything, naming the
+    changed lines behind each break. It reads changes.md and findings.md
+    (excerpts), never the whole files."""
+    return {
+        'goal': f'For each listed finding of one cause, is it fixed in '
+                f'{_named(paths)}, and did this change break anything?',
+        'done_means': 'fixed or not_fixed for every finding: ' +
+                      ', '.join(f['id'] for f in findings) + '; and every '
+                      'Blocker or Major problem the change created, each '
+                      'with caused_by (changed lines marked * in '
+                      'changes.md); no breaks when nothing broke',
+        'touch_only': ['changes.md', 'findings.md'],
+        'changes': 'changes.md', 'finding_lines': 'findings.md',
+        'work_paths': list(paths),
+        'outside_lines': 'you see only the changed hunks and the lines each '
+                         'finding quotes, not the whole files; name a line '
+                         'outside them only by quoting it',
+        'stop': stop(settings),
+        'their_words': cycle['their_words'],
+        'pass_bar': _bar(cycle),
+        'knowledge': knowledge,
+        'cause': cause_line,
+        'findings': [_shown(f) for f in findings],
     }
 
 

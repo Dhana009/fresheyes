@@ -209,6 +209,8 @@ class FakeModel:
             The home folder.
         """
         home = tempfile.mkdtemp(prefix='home-')
+        # The v0.4.1 tests run the v0.4.1 path; the pilot's tests turn it on.
+        values.setdefault('pilot_causes', False)
         write_user_settings(home, dict(values, model_command=self.command))
         patcher = mock.patch.dict(os.environ, {'HOME': home})
         patcher.start()

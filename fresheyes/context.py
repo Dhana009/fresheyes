@@ -13,6 +13,7 @@ import os
 from fresheyes import files
 from fresheyes import learn
 from fresheyes import measure
+from fresheyes import money
 from fresheyes import run as run_lib
 from fresheyes import settings as settings_lib
 from fresheyes import state
@@ -58,6 +59,8 @@ class Context:
         self.from_hook = from_hook
         self.budget = budget
         self.request = (None, None)
+        self.money_cycle = None
+        self.money_stop = False
         self.notes = []
         self.proposals = []
         self.changes = []
@@ -118,6 +121,8 @@ def run_jobs(context, jobs, settings, keep=None, cycle=None, phase=None):
             context.notes.append('the hook\'s time limit had no room for '
                                  'another wave of processes')
             return None
+        if not _within_money(context, jobs):
+            return None
         if context.from_hook and cycle is not None and phase is not None:
             pending = copy.deepcopy(cycle)
             _mark_incomplete(pending, phase, False)
@@ -126,13 +131,66 @@ def run_jobs(context, jobs, settings, keep=None, cycle=None, phase=None):
                                    context.store.project_root,
                                    context.parallel(settings),
                                    lambda: context.fits(settings))
-        context.store.spend(outcomes)
+        context.store.spend(outcomes, jobs)
         if keep is not None:
             keep(outcomes)
         return outcomes
     finally:
         for job in jobs:
             run_lib.remove_run_folder(job.run_folder)
+
+
+def _within_money(context, jobs):
+    """Returns whether the wave may start under the money limit, giving each
+    job its share of what is left; at or over the limit, notes the stop."""
+    cycle = context.money_cycle
+    if cycle is None or not jobs:
+        return True
+    most = money.limit(context.store, cycle)
+    if most is None:
+        return True
+    left = most - money.spent(context.store, cycle['cycle'])
+    if left <= 0:
+        context.money_stop = True
+        note = (f'money limit reached: USD {most - left:.2f} spent of '
+                f'{most:.2f}; no step was started')
+        if note not in context.notes:
+            context.notes.append(note)
+        return False
+    for job in jobs:
+        job.max_budget_usd = left / len(jobs)
+    return True
+
+
+def money_wait(context, cycle):
+    """After a stop at the money limit: the cycle waits for the person
+    (money_limit), keeping the state to go back to and what it spent."""
+    if not context.money_stop or cycle['state'] in states.ENDED or \
+            cycle['state'] == states.WAITING:
+        return
+    cycle['money_state'] = cycle['state']
+    states.wait(cycle, 'money_limit', state.now())
+    context.store.write_cycle(cycle)
+    record(context.store, cycle, {})
+
+
+def money_resume(context, cycle):
+    """A cycle waiting at the money limit goes back to where it stopped when
+    what it spent is now under the (raised) limit.
+
+    Returns:
+        Whether it went on.
+    """
+    most = money.limit(context.store, cycle)
+    if most is not None and money.spent(context.store,
+                                        cycle['cycle']) >= most:
+        context.notes.append(f'still at the money limit (USD {most:.2f}); '
+                             'raise money_limit_usd to go on')
+        return False
+    cycle['state'] = cycle.pop('money_state', None) or states.FIXING
+    cycle['waiting_reason'] = None
+    context.store.write_cycle(cycle)
+    return True
 
 
 def record(store, cycle, values, ended_by=None):
@@ -168,6 +226,14 @@ def incomplete(context, cycle, phase, causes, tokens=0, fixer_budget=False):
         tokens: Tokens the failed round used.
         fixer_budget: Whether this try failed on the fixer's size budget.
     """
+    if context.money_stop:
+        # Stopped at the money limit: not a failed try; money_wait (the
+        # controller) makes the cycle wait, and a rerun starts from phase.
+        cycle['resume'] = phase
+        cycle['state'] = states.INCOMPLETE
+        context.store.write_cycle(cycle)
+        record(context.store, cycle, {'tokens': tokens})
+        return
     _mark_incomplete(cycle, phase, fixer_budget)
     context.notes.extend(f'incomplete: {cause}' for cause in causes)
     context.store.write_cycle(cycle)

@@ -26,6 +26,14 @@
     "cause_finder": {
       "model": "opus",
       "effort": "medium"
+    },
+    "synthesizer": {
+      "model": "opus",
+      "effort": "medium"
+    },
+    "cause_checker": {
+      "model": "sonnet",
+      "effort": "medium"
     }
   },
   "max_model": "opus",
@@ -50,6 +58,22 @@
   "incomplete_limit": 2,
   "rewrite_share": 0.5,
   "person_timeout_days": 7,
+  "pilot_causes": true,
+  "test_command": null,
+  "test_timeout_s": 600,
+  "test_paths": [
+    "tests/**",
+    "test/**",
+    "**/test_*",
+    "**/*_test.*",
+    "**/*.test.*",
+    "**/conftest.py"
+  ],
+  "money_limit_usd": {
+    "light": 1,
+    "medium": 5,
+    "strong": 12
+  },
   "levels": {
     "light": {
       "round_cap": 2,
